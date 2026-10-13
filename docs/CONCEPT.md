@@ -119,18 +119,30 @@ A\* আসল cost হিসাব করে, তাই প্রয়োজন
 ## ৫. A\* এর heuristic (viva তে অবশ্যই জিজ্ঞেস করবে)
 
 ```latex
-h(n) = \frac{\text{straight-line (haversine) distance}(n, goal)}{v_{max}}
+h(n) = \text{straight-line (haversine) distance}(n, goal) \times r_{min}, \qquad r_{min} = \min_{e} \frac{\text{cost}(e)}{L(e)}
 ```
 
-**কেন admissible:** সরলরেখার চেয়ে ছোট কোনো রাস্তা হয় না, আর কোনো গাড়ি v\_max এর চেয়ে দ্রুত চলতে পারে না। তাই h কখনো আসল সময়ের চেয়ে বেশি estimate করে না।
+r\_min হলো এই scenario তে যেকোনো ব্যবহারযোগ্য রাস্তার সর্বনিম্ন cost প্রতি km (মিনিট/km)। মানে 60 ÷ r\_min হলো এই মুহূর্তে শহরের সবচেয়ে দ্রুত রাস্তার কার্যকর speed।
 
-**কেন consistent:** সরলরেখা দূরত্ব triangle inequality মানে।
+**কেন admissible:** প্রতিটা edge এর cost ≥ r\_min × তার দৈর্ঘ্য, আর কোনো রাস্তা সরলরেখার চেয়ে ছোট না। তাই goal পর্যন্ত যেকোনো পথের cost ≥ r\_min × সরলরেখা দূরত্ব = h।
+
+**কেন consistent:** একই যুক্তিতে h(u) − h(v) ≤ r\_min × সরলরেখা(u, v) ≤ cost(u, v), কারণ সরলরেখা দূরত্ব triangle inequality মানে।
+
+**কেন free-flow v\_max (৬০ km/h) দিয়ে না:** সেটাও admissible, কিন্তু অনেক ঢিলা। বিকেল ৫:৩০ এ peak jam এ সবচেয়ে দ্রুত রাস্তাও ১২ km/h এ চলে, তাই v\_max ধরলে h আসলের প্রায় ৫ ভাগের ১ ভাগ, আর A\* প্রায় UCS এর মতই সব node ঘাঁটে। মাপা ফল (৪০টা random route এর median, nodes expanded):
+
+| Scenario | সবচেয়ে দ্রুত রাস্তার কার্যকর speed (60 ÷ r\_min) | UCS | A\* (v\_max = ৬০) | A\* (r\_min) |
+| --- | --- | --- | --- | --- |
+| দুপুর ১২:০০ | ২০ km/h | ১৯,৮৮০ | ১৭,১৫৪ | ১১,০২৪ |
+| Peak ১৭:৩০ | ১২ km/h | ২০,০৫৬ | ১৮,১৩০ | ১০,৭৭৩ |
+| রাত ২৩:০০ | ৫৪.৫ km/h | ২১,৮৭৫ | ১৩,০৪০ | ১২,৪৫২ |
+
+তিনটা heuristic ই প্রতিটা route এ একই optimal cost দিয়েছে।
 
 ### তিনটা ভুল সাবধানে এড়াতে হবে
 
 1. **Unit মেলানো:** h আর cost এর unit একই হতে হবে। cost যদি মিনিটে হয়, h কেও মিনিটে আনতে হবে, শুধু কিলোমিটার দিলে চলবে না।
 2. **সব factor ≥ 1 রাখা:** কোনো factor ১ এর কম হলে heuristic এ সেই দ্রুততম speed ধরতে হবে। নইলে admissibility ভেঙে যাবে আর A\* এর উত্তর optimal নাও হতে পারে। এজন্যই ambulance এর factor ১ এর নিচে নামানো হয়নি (২ক অংশ)।
-3. **v\_max = graph এর সবচেয়ে দ্রুত রাস্তার speed:** Real map এ Elevated Expressway এর মত দ্রুত রাস্তা থাকবে। v\_max সাধারণ রাস্তার speed ধরলে expressway দিয়ে আসল সময় h এর চেয়ে কম হতে পারে, তখন A\* optimal থাকে না। তাই v\_max = পুরো graph এর সর্বোচ্চ v\_free।
+3. **r\_min পুরো graph এর সব রাস্তা থেকে নিতে হবে:** Real map এ Elevated Expressway এর মত দ্রুত রাস্তা আছে। r\_min শুধু সাধারণ রাস্তা থেকে নিলে expressway দিয়ে আসল সময় h এর চেয়ে কম হতে পারে, তখন A\* optimal থাকে না। তাই r\_min = সব ব্যবহারযোগ্য edge এর মধ্যে সর্বনিম্ন cost/km, প্রতি scenario তে নতুন করে।
 
 ## ৬. Experiment কীভাবে সাজাবে
 
@@ -161,7 +173,7 @@ h(n) = \frac{\text{straight-line (haversine) distance}(n, goal)}{v_{max}}
 
 - BFS আর DFS শুধু ∞ হওয়া edge (অবরোধ, ডুবে যাওয়া রাস্তা) এড়ায়; jam বাড়লে বা কমলে তাদের path বদলায় না, কারণ তারা cost দেখেই না।
 - UCS আর A\* পরিস্থিতি অনুযায়ী path বদলায়।
-- UCS আর A\* একই cost এর path দেয়, কিন্তু A\* অনেক কম node ঘেঁটে সেখানে পৌঁছায়। এটাই heuristic এর আসল সুবিধা।
+- UCS আর A\* একই cost এর path দেয়, কিন্তু A\* কম node ঘেঁটে সেখানে পৌঁছায় (দিনের বেলা প্রায় অর্ধেক)। এটাই heuristic এর আসল সুবিধা। পুরোপুরি সোজা না যাওয়ার কারণ: local রাস্তা আর main রাস্তার speed অনেক আলাদা, তাই সরলরেখা ভিত্তিক h আসল cost এর চেয়ে বেশ কম থাকে।
 
 ## ৭. বাড়তি নম্বরের জন্য extension
 

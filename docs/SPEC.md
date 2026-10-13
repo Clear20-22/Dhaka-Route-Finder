@@ -187,7 +187,7 @@ Graph টা OSM এর directed MultiDiGraph, তাই one-way রাস্ত
 | `accident_hotspot` | bool | `hotspots.json` | দুর্ঘটনা-প্রবণ এলাকা |
 | `terminal_zone` | bool | `hotspots.json` | Bus/truck terminal এর কাছে |
 
-Graph এর metadata তে `v_max_kmh` রাখতে হবে, যা সব edge এর `v_free_kmh` এর সর্বোচ্চ মান। Heuristic এটা ব্যবহার করবে।
+Graph এর metadata তে `v_max_kmh` রাখতে হবে, যা সব edge এর `v_free_kmh` এর সর্বোচ্চ মান। Heuristic নিজে scenario ভিত্তিক `min_cost_per_km` ব্যবহার করে (৬ নম্বর অংশ); `v_max_kmh` শুধু edge না থাকলে fallback আর `/api/graph/meta` তে দেখানোর জন্য।
 
 ### OSMnx এর সাথে কাজের নোট
 
@@ -348,20 +348,28 @@ def edge_cost(e, s: Scenario, p: Profile, w: Weights) -> float:
     return T * (1 + p.beta * U) + p.lam * R * exposure
 
 
-def heuristic(n, goal, g) -> float:
-    d_km = haversine_km(g.nodes[n], g.nodes[goal])
-    return d_km / g.graph["v_max_kmh"] * 60          # মিনিট
+def make_heuristic(sg: SearchGraph, goal) -> Callable[[int], float]:
+    # sg.min_cost_per_km = এই scenario তে সব ব্যবহারযোগ্য edge এর মধ্যে min(cost / length_km)
+    def h(n):
+        return haversine_km(sg.coords[n], sg.coords[goal]) * sg.min_cost_per_km   # মিনিট
+    return h
 ```
+
+Free-flow `v_max_kmh` (৬০ km/h) দিয়েও heuristic admissible হয়, কিন্তু jam এর সময় সবচেয়ে দ্রুত রাস্তাও ১২–২০ km/h এ চলে, তাই সেটা অনেক ঢিলা আর A\* প্রায় UCS এর মত সব ঘাঁটে। `min_cost_per_km` দিয়ে দিনের বেলা A\* এর expansion প্রায় অর্ধেক হয়, optimal cost একই থাকে (মাপা ফল `docs/CONCEPT.md` এর ৫ নম্বর অংশে)।
 
 ### যে নিয়মগুলো ভাঙা যাবে না
 
-- `F_traffic`, `F_rain`, `F_work` সবসময় ১ বা বেশি; `U` আর `R` সবসময় ০ বা বেশি। এতে heuristic admissible ও consistent থাকে।
+- `F_traffic`, `F_rain`, `F_work` সবসময় ১ বা বেশি; `U` আর `R` সবসময় ০ বা বেশি। Heuristic এর admissibility আসে প্রতিটা edge এর cost ≥ `min_cost_per_km` × length থেকে, যা সংজ্ঞা অনুযায়ীই সত্য; আর factor ≥ ১ নিশ্চিত করে `min_cost_per_km` কখনো free-flow এর চেয়ে ঢিলা না।
 - Cost ∞ মানে edge টা নেই; সব algorithm, BFS আর DFS সহ, এই edge বাদ দেবে।
 - `19:00` থেকে `03:00` এর মত মধ্যরাত পার হওয়া band ঠিকভাবে handle করতে হবে।
 - `rain_factor` বৃষ্টি চলাকালে আর থামার পর `flood_recovery_hours` পর্যন্ত কাজ করবে।
 - `spillover_edges` হলো বন্ধ node থেকে `spillover_radius_m` এর মধ্যে থাকা edge, যা scenario বানানোর সময় একবার হিসাব হবে।
 - Final path এর প্রতিটা edge এর জন্য factor গুলো আলাদা করে ফেরত দেওয়ার একটা `edge_breakdown()` function থাকবে, যা frontend এর hover এ দেখাবে।
 - `weights.yaml` এর `lambda` Python এ keyword, তাই code এ `lam` নামে load করো।
+- `rain_bands` এর `max_mm` inclusive: ২৫ mm → ১.৩, ২৫.১ → ৩, ৬০ → ৩, ৬০.১ → ∞।
+- খোঁড়াখুঁড়ি রাস্তার দুই দিকেই লাগে: `work_zone_edges` এ (u, v) দিলে (v, u) তেও `F_work`।
+- একটা edge এ একাধিক কারণে uncertainty থাকলে U = সবচেয়ে বড়টা, যাতে U ≤ ১ থাকে।
+- Profile এর বিশেষ নিয়ম নাম দেখে না, `weights.yaml` এ field আছে কিনা দেখে চলে (যেমন `gridlock_threshold` থাকলে ambulance নিয়ম)।
 - Risk সবসময় `length_m / risk_ref_length_m` দিয়ে গুণ হবে। OSM একটা hotspot কে অনেক edge এ ভাগ করে; প্রতি edge এ পুরো R যোগ করলে একই রাস্তা কয়টা edge এ কাটা তার উপর penalty বদলে যেত।
 
 ## ৭. Search engine (`search/`)
@@ -388,8 +396,10 @@ class SearchResult:
     runtime_ms: float
     explored: list[int]        # expand হওয়ার ক্রমে, trace_cap পর্যন্ত
 
-def search(graph, start, goal, cost_fn, h_fn, limits) -> SearchResult: ...
+def search(sg: SearchGraph, start, goal, h, limits) -> SearchResult: ...
 ```
+
+`SearchGraph` প্রতি request এ `cost.py` এর `build_search_graph()` একবার বানায়: প্রতিটা edge এর cost আগে থেকে হিসাব করা, ∞ edge বাদ, parallel edge এর মধ্যে সবচেয়ে সস্তাটা, আর neighbor গুলো node id ক্রমে। তাই সাতটা algorithm ঠিক একই cost দেখে, আর `runtime_ms` শুধু search এর সময় মাপে, cost হিসাবের না।
 
 | Algorithm | Frontier | নিয়ম |
 | --- | --- | --- |
@@ -598,9 +608,9 @@ Website demo এর জন্য, কিন্তু report এর research ques
 
 ### Phase 2: Cost ও search engine
 
-- [ ] `weights.yaml`, `config.py`, `scenario.py`, `cost.py` (৬ নম্বর অংশ)
-- [ ] ৭টা algorithm, একই interface (৭ নম্বর অংশ)
-- [ ] ১১ নম্বর অংশের সব backend test pass
+- [x] `weights.yaml`, `config.py`, `scenario.py`, `cost.py` (৬ নম্বর অংশ)
+- [x] ৭টা algorithm, একই interface (৭ নম্বর অংশ)
+- [x] ১১ নম্বর অংশের সব backend test pass (admissibility: ১,০০০ random pair এর বদলে প্রতিটা goal থেকে উল্টো Dijkstra চালিয়ে সব node এ যাচাই)
 
 ### Phase 3: Backend API
 

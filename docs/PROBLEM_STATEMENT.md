@@ -62,7 +62,7 @@ T(u,v) &= \frac{L(u,v)}{v_{free}(u,v)} \times F_{traffic} \times F_{rain} \times
 
 An edge is **impassable** (c = ∞) if either of its endpoints is blocked, or its rainfall band is above the closure threshold for that profile. All constants live in a configuration file. They are first estimates from news and research sources and will be calibrated against Google Maps travel times.
 
-**Why the bounds matter:** because every F ≥ 1 and U, R ≥ 0, every edge satisfies c(u, v) ≥ L(u, v) / v_max, where v_max is the fastest free-flow speed anywhere in the graph. That bound is what makes the A\* heuristic below admissible and consistent.
+**Why the bounds matter:** because every F ≥ 1 and U, R ≥ 0, no edge is ever cheaper than its free-flow travel time, and costs are never negative. Search algorithms that assume non-negative costs (UCS, Bidirectional, A\*) therefore stay correct.
 
 ## 6. Traveler profiles
 
@@ -84,7 +84,9 @@ All algorithms are implemented from scratch behind one shared interface and one 
 | Uninformed, cost-aware | Uniform Cost Search (UCS), Bidirectional UCS | Yes |
 | Informed | Greedy Best-First, A\* | Greedy: no. A\*: yes |
 
-**Heuristic:** h(n) = haversine(n, g) / v_max, in minutes. It is admissible because no road is shorter than the straight line and no edge is faster than v_max. It is consistent because the straight-line distance satisfies the triangle inequality.
+**Heuristic:** h(n) = haversine(n, g) × r_min, in minutes, where r_min is the lowest cost per km of any usable edge in the current scenario. It is admissible because every edge costs at least r_min × its length, and no road is shorter than the straight line. It is consistent because the straight-line distance satisfies the triangle inequality.
+
+A simpler choice is the free-flow bound h(n) = haversine(n, g) / v_max, with v_max = 60 km/h on the Expressway. It is also admissible but far looser: at peak hour no road actually moves faster than about 12 km/h. With r_min, A\* expands roughly half as many nodes as UCS during the day instead of about 90%, with the same optimal cost.
 
 Cost-blind algorithms still respect impassable edges. The cost of the path they return is measured with the same c, so their results can be compared fairly with the others.
 
