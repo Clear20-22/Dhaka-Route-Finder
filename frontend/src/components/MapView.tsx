@@ -6,7 +6,8 @@ import { type ExploredSeries, ExploredLayer } from "../lib/exploredLayer";
 import { nearestSegment } from "../lib/geometry";
 import { mapColors } from "../lib/theme";
 import { algorithmLabels, hotspotLabels, strings } from "../strings";
-import type { EdgeBreakdown, Hotspot, HotspotType, LatLngPair, NearestEdge, SearchResultOut, SnappedNode } from "../types";
+import type { TripBanner } from "../hooks/useTrip";
+import type { AlgorithmName, EdgeBreakdown, Hotspot, HotspotType, LatLngPair, NearestEdge, SearchResultOut, SnappedNode } from "../types";
 import { Legend } from "./Legend";
 
 const DHAKA_CENTER: LatLngPair = [23.78, 90.4];
@@ -41,6 +42,54 @@ function hotspotIcon(type: HotspotType): L.DivIcon {
   });
 }
 
+export interface TripView {
+  algorithm: AlgorithmName;
+  traveled: LatLngPair[];
+  remaining: LatLngPair[];
+  oldRemaining: LatLngPair[] | null;
+  vehicle: LatLngPair;
+  vehicleIcon: string;
+  banner: TripBanner | null;
+}
+
+function vehicleIcon(emoji: string): L.DivIcon {
+  return L.divIcon({
+    className: "map-pin",
+    html: `<div style="font-size:26px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))">${emoji}</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+function Banner({ banner, onClose }: { banner: TripBanner; onClose: () => void }) {
+  const t = strings.trip;
+  const changed = ["blocked_node_on_path", "impassable_edge_on_path", "better_route_found"].includes(banner.reason);
+  const bad = banner.reason === "no_route" || banner.reason === "error";
+  let detail: string | null = null;
+  if (banner.reason === "error") detail = banner.message ?? null;
+  else if (banner.oldCost !== null && banner.newCost !== null && banner.reason !== "no_change") detail = t.delta(banner.newCost - banner.oldCost);
+  else if (banner.oldCost === null && banner.newCost !== null) detail = t.newCost(banner.newCost);
+  return (
+    <div
+      role="status"
+      className={`absolute left-1/2 top-3 z-[1000] flex max-w-lg -translate-x-1/2 items-start gap-3 rounded-md border bg-surface-1 px-4 py-2.5 shadow-lg ${bad ? "border-danger" : changed ? "border-accent" : "border-line"}`}
+    >
+      <span aria-hidden className="text-lg">{bad ? "⛔" : changed ? "↻" : "✓"}</span>
+      <div className="text-sm">
+        <div className="font-semibold text-ink-1">{t.reason[banner.reason]}</div>
+        {detail && <div className="text-ink-2">{detail}</div>}
+        {changed && (
+          <div className="mt-1 flex items-center gap-3 text-xs text-ink-3">
+            <span className="flex items-center gap-1"><svg width="18" height="4" aria-hidden><line x1="0" y1="2" x2="18" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="4 3" /></svg>{t.oldRoute}</span>
+            <span>{t.newRoute}: {t.brightLine}</span>
+          </div>
+        )}
+      </div>
+      <button type="button" onClick={onClose} className="text-ink-3 hover:text-ink-1" aria-label={t.close}>✕</button>
+    </div>
+  );
+}
+
 interface Hover {
   edge: EdgeBreakdown;
   algorithm: SearchResultOut["algorithm"];
@@ -64,6 +113,8 @@ export interface MapViewProps {
   onRemoveBlocked: (node: number) => void;
   onRemoveWorkZone: (u: number, v: number) => void;
   onToggleHotspot: (t: HotspotType) => void;
+  trip: TripView | null;
+  onDismissBanner: () => void;
 }
 
 function ClickHandler({ onClick }: { onClick: (lat: number, lng: number) => void }) {
@@ -140,15 +191,20 @@ function MapViewInner(props: MapViewProps) {
   const [hover, setHover] = useState<Hover | null>(null);
   const colors = mapColors(theme);
 
+  const trip = props.trip;
+  const tripActive = trip !== null;
   const series = useMemo<ExploredSeries[]>(
-    () => results.map((r) => ({ color: algorithmColor(r.algorithm, theme), points: r.explored })),
-    [results, theme],
+    () => (tripActive ? [] : results.map((r) => ({ color: algorithmColor(r.algorithm, theme), points: r.explored }))),
+    [results, theme, tripActive],
   );
 
   // একই path এ একাধিক algorithm থাকলে সবাই যাতে দেখা যায়: আগেরটা চওড়া, পরেরটা সরু
-  const paths = results
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.status === "found" && r.path.length > 1 && step >= r.explored.length);
+  const paths = tripActive
+    ? []
+    : results
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => r.status === "found" && r.path.length > 1 && step >= r.explored.length);
+  const vIcon = useMemo(() => vehicleIcon(trip?.vehicleIcon ?? "🚗"), [trip?.vehicleIcon]);
 
   const startIcon = useMemo(() => pin("var(--start)", strings.legend.start), []);
   const goalIcon = useMemo(() => pin("var(--goal)", strings.legend.goal), []);
@@ -204,6 +260,19 @@ function MapViewInner(props: MapViewProps) {
           />
         ))}
 
+        {trip?.oldRemaining && (
+          <Polyline positions={trip.oldRemaining} interactive={false}
+            pathOptions={{ color: colors.hotspot, weight: 5, opacity: 0.9, dashArray: "8 8" }} />
+        )}
+        {trip && (
+          <>
+            <Polyline positions={trip.traveled} interactive={false}
+              pathOptions={{ color: algorithmColor(trip.algorithm, theme), weight: 6, opacity: 0.4, lineCap: "round" }} />
+            <Polyline positions={trip.remaining} interactive={false}
+              pathOptions={{ color: algorithmColor(trip.algorithm, theme), weight: 8, opacity: 1, lineCap: "round" }} />
+          </>
+        )}
+
         {props.workZones.map((wz) => (
           <Polyline
             key={`${wz.u}-${wz.v}`}
@@ -231,7 +300,10 @@ function MapViewInner(props: MapViewProps) {
           <Marker position={[goal.lat, goal.lng]} icon={goalIcon} draggable
             eventHandlers={{ dragend: (e) => { const p = (e.target as L.Marker).getLatLng(); props.onDragMarker("goal", p.lat, p.lng); } }} />
         )}
+        {trip && <Marker position={trip.vehicle} icon={vIcon} interactive={false} keyboard={false} zIndexOffset={1000} />}
       </MapContainer>
+
+      {trip?.banner && <Banner banner={trip.banner} onClose={props.onDismissBanner} />}
 
       {hover && <HoverCard hover={hover} theme={theme} />}
       <Legend theme={theme} results={results} visibleHotspots={props.visibleHotspots} onToggleHotspot={props.onToggleHotspot} />

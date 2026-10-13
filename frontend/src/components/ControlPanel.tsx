@@ -39,6 +39,8 @@ interface Props {
   anim: { step: number; total: number; playing: boolean; play: () => void; pause: () => void; skip: () => void };
   speedIdx: number;
   onSpeedIdx: (i: number) => void;
+  tripSection: ReactNode;
+  tripActive: boolean;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -120,13 +122,13 @@ export function ControlPanel(props: Props) {
           <Point label={strings.route.goal} color="var(--goal)" p={props.goal} />
         </div>
         <div className="mt-2 flex gap-2">
-          <button type="button" className={btnCls} onClick={props.onSwap} disabled={!props.start || !props.goal}>⇅ {strings.route.swap}</button>
-          <button type="button" className={btnCls} onClick={props.onResetRoute} disabled={!props.start}>{strings.route.reset}</button>
+          <button type="button" className={btnCls} onClick={props.onSwap} disabled={!props.start || !props.goal || props.tripActive}>⇅ {strings.route.swap}</button>
+          <button type="button" className={btnCls} onClick={props.onResetRoute} disabled={!props.start || props.tripActive}>{strings.route.reset}</button>
         </div>
         <div className="mt-3 text-xs text-ink-3">{strings.route.presets}</div>
         <div className="mt-1 flex flex-col gap-1">
           {presetRoutes.map((p, i) => (
-            <button key={p.name} type="button" className={`${btnCls} text-left`} onClick={() => props.onPreset(i)}>
+            <button key={p.name} type="button" className={`${btnCls} text-left`} disabled={props.tripActive} onClick={() => props.onPreset(i)}>
               {p.name}
             </button>
           ))}
@@ -139,13 +141,14 @@ export function ControlPanel(props: Props) {
             {strings.scenario.time}
             <span className="font-semibold tabular-nums text-ink-1">{minutesToHHMM(sc.timeMin)}</span>
           </span>
-          <input type="range" min={0} max={1425} step={15} value={sc.timeMin} onChange={(e) => set("timeMin", Number(e.target.value))} className="w-full" />
+          <input type="range" min={0} max={1425} step={15} value={sc.timeMin} disabled={props.tripActive}
+            onChange={(e) => set("timeMin", Number(e.target.value))} className="w-full disabled:opacity-40" />
         </label>
 
         <div className="mt-2 grid grid-cols-2 gap-2">
           <label className="text-sm text-ink-2">
             {strings.scenario.day}
-            <select className={fieldCls} value={sc.day} onChange={(e) => set("day", e.target.value as Day)}>
+            <select className={fieldCls} value={sc.day} disabled={props.tripActive} onChange={(e) => set("day", e.target.value as Day)}>
               {DAYS.map((d) => <option key={d} value={d}>{dayLabels[d]}</option>)}
             </select>
           </label>
@@ -188,6 +191,8 @@ export function ControlPanel(props: Props) {
       <Section title={strings.algorithms.title}>
         <AlgorithmPicker theme={props.theme} selected={props.algorithms} onChange={props.onAlgorithms} />
       </Section>
+
+      <Section title={strings.trip.title}>{props.tripSection}</Section>
 
       <Section title={strings.animation.title}>
         <div className="flex gap-2">

@@ -1,0 +1,32 @@
+# run_experiments.py আর calibrate.py এর config (docs/PROBLEM_STATEMENT.md ৯, docs/SPEC.md ১১)।
+
+seed: 42
+random_pairs: 50
+algorithms: [astar, ucs, bidirectional, greedy, bfs, dfs, ids]
+profiles: [general, ambulance, meeting, night_solo, bus_truck]
+
+base_scenario: {day: TUE, month: 7}
+scenarios:
+  normal:     {time: "12:00"}
+  peak:       {time: "17:30"}
+  heavy_rain: {time: "12:00", rain_mm: 70, hours_since_rain: 0}
+  procession: {time: "12:00", blocked_hotspots: [blockade-shahbagh, blockade-paltan]}   # hotspot এর সবচেয়ে কাছের node বন্ধ
+
+fixed_routes:
+  - {name: "Mirpur 10 → Dhaka Medical College", start: [23.8069, 90.3687], goal: [23.7259, 90.3976]}
+  - {name: "Uttara → Motijheel",                start: [23.8735, 90.4004], goal: [23.7300, 90.4180]}
+  - {name: "Mohammadpur → Gulshan 1",           start: [23.7570, 90.3617], goal: [23.7808, 90.4168]}
+  - {name: "Dhanmondi 27 → Banani",             start: [23.7547, 90.3762], goal: [23.7937, 90.4043]}
+  - {name: "Jatrabari → Farmgate",              start: [23.7094, 90.4338], goal: [23.7580, 90.3895]}
+
+# SPEC ১১ এর calibration টেবিল। google_min এ Google Maps এর দেখানো সময় (মিনিট) বসাও, তারপর
+# `.venv/bin/python -m scripts.calibrate` চালাও। month শুকনো মৌসুম, যাতে বৃষ্টি বা monsoon uncertainty না আসে।
+calibration:
+  month: 1
+  max_mean_error_pct: 30
+  routes:
+    - {route: "Mirpur 10 → Dhaka Medical College", day: SUN, time: "17:30", google_min: null}
+    - {route: "Uttara → Motijheel",                day: MON, time: "09:00", google_min: null}
+    - {route: "Mohammadpur → Gulshan 1",           day: TUE, time: "13:00", google_min: null}
+    - {route: "Dhanmondi 27 → Banani",             day: FRI, time: "11:00", google_min: null}
+    - {route: "Jatrabari → Farmgate",              day: WED, time: "20:00", google_min: null}

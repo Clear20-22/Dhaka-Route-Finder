@@ -1,5 +1,5 @@
 import { strings } from "./strings";
-import type { GraphMeta, Hotspot, NearestEdge, SearchRequest, SearchResponse, SnappedNode } from "./types";
+import type { GraphMeta, Hotspot, NearestEdge, ReplanRequest, ReplanResponse, SearchRequest, SearchResponse, SnappedNode } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
@@ -42,5 +42,11 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal,
+    }),
+  replan: (body: ReplanRequest) =>
+    request<ReplanResponse>("/api/replan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     }),
 };

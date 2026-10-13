@@ -537,11 +537,13 @@ Column: algorithm, status, cost (মিনিট), cost ÷ সেরা cost, di
 
 এটা demo র সবচেয়ে চোখে পড়ার মত অংশ: গাড়ি চলার মাঝে অবরোধ পড়লে route বদলে যায়। MVP তে বর্তমান node থেকে নতুন করে A\* চালানো হবে, যা real map এও যথেষ্ট দ্রুত; D\* Lite পরের ধাপে।
 
-1. User "যাত্রা শুরু" চাপলে vehicle marker path ধরে চলবে। Simulation clock এ ১ সেকেন্ড = ১ মিনিট, speed বদলানো যাবে।
+1. User "যাত্রা শুরু" চাপলে vehicle marker path ধরে চলবে। Simulation clock এ ১ সেকেন্ড = ১ মিনিট, speed বদলানো যাবে। গাড়ি প্রতিটা অংশ পার হতে T মিনিট নেয় (risk আর uncertainty penalty বাদ, কারণ ওগুলো আসল সময় না)।
 2. চলার মাঝে user কোনো মোড়ে অবরোধ দেয়, বৃষ্টি বাড়ায় বা খোঁড়াখুঁড়ি যোগ করে।
 3. Frontend `POST /api/replan` পাঠায়: বর্তমান node, বাকি path, আর scenario এর সময় এ পর্যন্ত কাটানো সময় যোগ করে আপডেট করা।
 4. Backend বাকি path এর cost নতুন scenario তে হিসাব করে। বাকি path এ কোনো edge ∞ হলে, বা নতুন route বেশি ভালো হলে, নতুন route দেয়।
 5. Map এ পুরনো বাকি route ধূসর dashed লাইন, নতুন route উজ্জ্বল। উপরে একটা banner: কেন বদলালো আর কত মিনিট বাড়লো বা কমলো।
+
+Replan request এর উত্তর না আসা পর্যন্ত গাড়ি থামে, নইলে দ্রুত simulation এ গাড়ি replan এর node পার হয়ে যেতে পারে। গাড়ি কোনো অংশের মাঝে থাকলে replan হয় সেই অংশের শেষ node থেকে। যাত্রা চলাকালে রওনার সময়, দিন আর start/goal বদলানো যায় না; সাধারণ search ও বন্ধ থাকে।
 
 ```json
 POST /api/replan
@@ -653,10 +655,11 @@ Website demo এর জন্য, কিন্তু report এর research ques
 
 ### Phase 5: Replanning ও polish
 
-- [ ] Frontend এ trip simulation (`/api/replan` Phase 3 এ হয়ে গেছে)
+- [x] Frontend এ trip simulation (`/api/replan` Phase 3 এ হয়ে গেছে)
 - [x] Dark mode, loading অবস্থা, error বার্তা (Phase 4 এ হয়ে গেছে)
-- [ ] `run_experiments.py` চালিয়ে `results/` এর CSV বানানো
-- [ ] Calibration টেবিল পূরণ, `README.md` এ চালানোর নিয়ম
+- [x] `run_experiments.py` চালিয়ে `results/` এর CSV বানানো (৭,৭০০ run, ~৮ মিনিট)
+- [ ] Calibration টেবিল পূরণ: model এর কলাম `scripts/calibrate.py` দেয়; Google Maps এর সময় `data/experiments.yaml` এ হাতে বসাতে হবে
+- [x] `README.md` এ চালানোর নিয়ম
 
 ### Claude Code কে প্রথম prompt
 

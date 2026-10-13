@@ -101,3 +101,28 @@ export interface GraphMeta {
   bounds: { south: number; west: number; north: number; east: number };
   v_max_kmh: number;
 }
+
+export type ReplanReason =
+  | "blocked_node_on_path"
+  | "impassable_edge_on_path"
+  | "better_route_found"
+  | "no_change"
+  | "no_route";
+
+export interface ReplanRequest {
+  current_node: number;
+  goal: { lat: number; lng: number };
+  remaining_path: number[];
+  scenario: ScenarioIn;
+  algorithm: AlgorithmName;
+  include_explored: boolean;
+}
+
+export interface ReplanResponse {
+  changed: boolean;
+  reason: ReplanReason;
+  old_remaining_cost_min: number | null;
+  new_cost_min: number | null;
+  result: SearchResultOut;
+  warnings: string[];
+}

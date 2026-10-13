@@ -33,6 +33,30 @@ npm run dev                                   # http://localhost:5173
 
 Tests: `cd backend && .venv/bin/python -m pytest` and `cd frontend && npm test`.
 
+## Experiments and calibration
+
+```bash
+cd backend
+.venv/bin/python -m scripts.run_experiments   # ~8 min → results/runs.csv, results/summary.csv
+.venv/bin/python -m scripts.calibrate         # → results/calibration.csv
+```
+
+Scenarios, profiles, routes and the random-pair seed live in `backend/data/experiments.yaml`. For calibration, put the Google Maps travel time for each route at its day and time into `calibration.routes[].google_min`, then rerun `calibrate`. If the mean difference is above 30%, adjust `traffic_bands` in `weights.yaml`.
+
+Headline results (7 algorithms × 4 scenarios × 5 profiles × 55 routes, medians):
+
+| Algorithm | Cost ÷ optimal | Nodes expanded | Success |
+| --- | --- | --- | --- |
+| A\* | 1.00 | 8.0k–9.6k | 98–100% |
+| UCS | 1.00 | 16.1k–16.5k | 98–100% |
+| Bidirectional | 1.00 | 10.0k–10.6k | 98–100% |
+| Greedy | 1.49–1.52 | 234–250 | 98–100% |
+| BFS | 1.24–1.28 | 19.3k–19.8k | 98–100% |
+| DFS | 38–41 | 16.2k–21.2k | 98–100% |
+| IDS | – | 300k (limit) | 0% |
+
+The 2% misses are one route in heavy rain (Jatrabari → Farmgate), whose destination sits behind flooded Green Road edges.
+
 ## Status
 
-Phases 1–4 of `docs/SPEC.md` §13 are done (data, cost and search engine, API, frontend). Phase 5 (trip simulation with live replanning, experiment runner, calibration) is next.
+All five phases of `docs/SPEC.md` §13 are built. Remaining: fill in Google Maps times for calibration.

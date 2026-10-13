@@ -1,6 +1,20 @@
 import type { ScenarioState } from "../components/ControlPanel";
-import type { AlgorithmName, NearestEdge, SearchRequest, SnappedNode } from "../types";
+import type { AlgorithmName, NearestEdge, ScenarioIn, SearchRequest, SnappedNode } from "../types";
 import { minutesToHHMM } from "./format";
+
+/** UI অবস্থা থেকে API scenario; `timeMin` দিলে সেই সময় (যেমন চলমান যাত্রার ঘড়ি)। */
+export function buildScenario(sc: ScenarioState, blocked: SnappedNode[], workZones: NearestEdge[], timeMin = sc.timeMin): ScenarioIn {
+  return {
+    time: minutesToHHMM(timeMin),
+    day: sc.day,
+    month: sc.month,
+    rain_mm: sc.rainMm,
+    hours_since_rain: sc.rainMm > 0 ? sc.hoursSinceRain : 0,
+    profile: sc.profile,
+    blocked_nodes: blocked.map((b) => b.node),
+    work_zone_edges: workZones.map((w) => [w.u, w.v]),
+  };
+}
 
 export function buildSearchRequest(
   start: SnappedNode,
@@ -14,16 +28,7 @@ export function buildSearchRequest(
     start: { lat: start.lat, lng: start.lng },
     goal: { lat: goal.lat, lng: goal.lng },
     algorithms,
-    scenario: {
-      time: minutesToHHMM(sc.timeMin),
-      day: sc.day,
-      month: sc.month,
-      rain_mm: sc.rainMm,
-      hours_since_rain: sc.rainMm > 0 ? sc.hoursSinceRain : 0,
-      profile: sc.profile,
-      blocked_nodes: blocked.map((b) => b.node),
-      work_zone_edges: workZones.map((w) => [w.u, w.v]),
-    },
+    scenario: buildScenario(sc, blocked, workZones),
     include_explored: true,
   };
 }

@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { ControlPanel, type MapMode, type ScenarioState, SPEEDS } from "./components/ControlPanel";
-import { MapView } from "./components/MapView";
+import { MapView, type TripView } from "./components/MapView";
+import { ReplanPanel } from "./components/ReplanPanel";
 import { ResultsTable } from "./components/ResultsTable";
 import { useAnimation } from "./hooks/useAnimation";
+import { useTrip } from "./hooks/useTrip";
 import type { Theme } from "./lib/algorithms";
-import { buildSearchRequest, toggleBlocked, toggleWorkZone } from "./lib/request";
+import { buildScenario, buildSearchRequest, toggleBlocked, toggleWorkZone } from "./lib/request";
 import { initialTheme, saveTheme } from "./lib/theme";
+import { positionAt } from "./lib/trip";
 import { presetRoutes, strings } from "./strings";
 import { HOTSPOT_TYPES, type AlgorithmName, type Hotspot, type HotspotType, type NearestEdge, type SearchResponse, type SnappedNode } from "./types";
 
 const SEARCH_DEBOUNCE_MS = 350;
+const VEHICLE_ICON: Record<string, string> = { ambulance: "🚑", bus_truck: "🚌" };
 
 function message(e: unknown): string {
   return e instanceof ApiError ? e.message : `${strings.errors.server}: ${String(e)}`;
@@ -34,6 +38,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [fitKey, setFitKey] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(4);
+  const trip = useTrip();
+  const tripActive = trip.state !== null;
+  const tripActiveRef = useRef(tripActive);
+  tripActiveRef.current = tripActive;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -46,7 +54,7 @@ export default function App() {
 
   // প্রতিটা পরিবর্তনের পর cost নতুন করে হিসাব আর algorithm আবার চালানো (docs/CONCEPT.md ২ক)
   useEffect(() => {
-    if (!start || !goal || algorithms.length === 0) return;
+    if (!start || !goal || algorithms.length === 0 || tripActive) return;   // যাত্রা চলাকালে replan করে
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
@@ -67,7 +75,32 @@ export default function App() {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [start, goal, algorithms, scenario, blocked, workZones]);
+  }, [start, goal, algorithms, scenario, blocked, workZones, tripActive]);
+
+  // যাত্রা চলাকালে অবস্থা বদলালে বাকি route আবার হিসাব (docs/SPEC.md ১০)
+  const { replan } = trip;
+  useEffect(() => {
+    if (!tripActiveRef.current) return;
+    const timer = setTimeout(() => replan((timeMin) => buildScenario(scenario, blocked, workZones, timeMin)), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // রওনার সময় বদলালে না, শুধু শহরের অবস্থা বদলালে
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked, workZones, scenario.rainMm, scenario.hoursSinceRain, scenario.profile, scenario.month, replan]);
+
+  const tripView = useMemo<TripView | null>(() => {
+    const s = trip.state;
+    if (!s) return null;
+    const pos = positionAt(s.trip, s.elapsed);
+    return {
+      algorithm: s.algorithm,
+      traveled: [...s.trip.coords.slice(0, pos.segIdx + 1), pos.latlng],
+      remaining: [pos.latlng, ...s.trip.coords.slice(pos.segIdx + 1)],
+      oldRemaining: s.oldRemaining,
+      vehicle: pos.latlng,
+      vehicleIcon: VEHICLE_ICON[scenario.profile] ?? "🚗",
+      banner: s.banner,
+    };
+  }, [trip.state, scenario.profile]);
 
   const results = useMemo(() => response?.results ?? [], [response]);
   const total = useMemo(() => Math.max(0, ...results.map((r) => r.explored.length)), [results]);
@@ -86,6 +119,7 @@ export default function App() {
     async (lat: number, lng: number) => {
       try {
         if (mode === "route") {
+          if (tripActiveRef.current) return;                     // যাত্রা চলাকালে route বদলানো যায় না
           const n = await snap(lat, lng);
           if (!n) return;
           if (!start || goal) {
@@ -153,6 +187,8 @@ export default function App() {
         anim={{ ...anim, total }}
         speedIdx={speedIdx}
         onSpeedIdx={setSpeedIdx}
+        tripActive={tripActive}
+        tripSection={<ReplanPanel trip={trip} results={results} departureMin={scenario.timeMin} />}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1">
@@ -167,6 +203,8 @@ export default function App() {
             results={results}
             step={anim.step}
             fitKey={fitKey}
+            trip={tripView}
+            onDismissBanner={trip.dismissBanner}
             onMapClick={onMapClick}
             onDragMarker={onDragMarker}
             onRemoveBlocked={(node) => setBlocked((b) => b.filter((x) => x.node !== node))}
