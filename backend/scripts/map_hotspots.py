@@ -9,24 +9,7 @@ import osmnx as ox
 
 from app.config import GRAPH_PATH, HOTSPOT_FLAGS, load_hotspots
 from app.geo import haversine_m
-from app.graph_store import load_graph
-
-
-def edge_midpoints(g: nx.MultiDiGraph) -> tuple[list, np.ndarray, np.ndarray]:
-    """প্রতিটা edge এর key আর রাস্তার geometry বরাবর মাঝখানের lat/lng।"""
-    keys, lats, lngs = [], [], []
-    for u, v, k, data in g.edges(keys=True, data=True):
-        geom = data.get("geometry")
-        if geom is not None:
-            mid = geom.interpolate(0.5, normalized=True)
-            lng, lat = mid.x, mid.y
-        else:
-            lng = (g.nodes[u]["x"] + g.nodes[v]["x"]) / 2
-            lat = (g.nodes[u]["y"] + g.nodes[v]["y"]) / 2
-        keys.append((u, v, k))
-        lats.append(lat)
-        lngs.append(lng)
-    return keys, np.array(lats), np.array(lngs)
+from app.graph_store import edge_midpoints, load_graph
 
 
 def apply_hotspots(g: nx.MultiDiGraph, hotspots: list[dict]) -> dict[str, int]:

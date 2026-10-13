@@ -159,12 +159,15 @@ dhaka-smart-route/
 │   │   ├── api.ts               # backend call
 │   │   ├── types.ts
 │   │   ├── strings.ts           # সব UI লেখা এক জায়গায়
+│   │   ├── hooks/useAnimation.ts
+│   │   ├── lib/                 # pure helper (test সহ): রং, request, cost ratio, explored canvas layer
 │   │   └── components/
 │   │       ├── MapView.tsx      # map, path, explored animation, hotspot layer
+│   │       ├── Legend.tsx
 │   │       ├── ControlPanel.tsx # scenario control
 │   │       ├── AlgorithmPicker.tsx
 │   │       ├── ResultsTable.tsx
-│   │       └── ReplanPanel.tsx
+│   │       └── ReplanPanel.tsx  # Phase 5
 │   └── package.json
 └── docker-compose.yml
 ```
@@ -428,6 +431,7 @@ def search(sg: SearchGraph, start, goal, h, limits) -> SearchResult: ...
 | GET | `/api/graph/meta` | Node ও edge সংখ্যা, map এর সীমানা, `v_max_kmh` |
 | GET | `/api/hotspots` | Map এ দেখানোর জন্য সব hotspot |
 | GET | `/api/nearest-node?lat=&lng=` | Click করা জায়গার সবচেয়ে কাছের node |
+| GET | `/api/nearest-edge?lat=&lng=` | Click করা জায়গার সবচেয়ে কাছের রাস্তা (মাঝখান ধরে), "খোঁড়াখুঁড়ি দাও" mode এর জন্য; `u`, `v`, `name`, `coords` |
 | GET | `/api/config/weights` | বর্তমান weights, UI তে দেখানোর জন্য |
 | POST | `/api/search` | এক বা একাধিক algorithm চালানো |
 | POST | `/api/replan` | চলমান যাত্রায় নতুন ঘটনার পর route আবার হিসাব (১০ নম্বর অংশ) |
@@ -514,6 +518,10 @@ Frontend যাতে সরাসরি আঁকতে পারে, তাই
 - Hotspot layer on/off: জলাবদ্ধতা, অবরোধ-প্রবণ, ছিনতাই, দুর্ঘটনা, terminal আলাদা রঙ ও icon এ, সাথে legend
 - Path এর edge এ hover করলে `path_edges` থেকে factor গুলো দেখাবে (যেমন F\_traffic ২.৫, F\_rain ১.০, cost ২.২৫ মিনিট)
 - Leaflet এর Canvas renderer (`preferCanvas`) চালু থাকবে, নইলে হাজার হাজার বিন্দুতে map ধীর হয়ে যাবে
+- Explored বিন্দু Leaflet marker না, নিজস্ব canvas layer (`lib/exploredLayer.ts`): প্রতি zoom এ একবার project করে সরাসরি pixel আঁকে। সব algorithm একই ধাপ পর্যন্ত দেখায়, যাতে কে কত কম node এ পৌঁছায় চোখে পড়ে
+- Algorithm এর রং validated categorical palette থেকে (light আর dark আলাদা step), algorithm এর সাথে বাঁধা। Cost দেখে না এমন algorithm (BFS, DFS, IDS) এর path দাগ কাটা, যাতে রং ছাড়াও আলাদা করা যায়। একই path এ একাধিক algorithm থাকলে আগেরটা চওড়া, তাই সবাই দেখা যায়
+- Canvas এ আঁকা জিনিস CSS variable বোঝে না, তাই path ও circle এর রং hex এ (`lib/theme.ts`)
+- Dark mode এ একই OSM tile CSS filter দিয়ে অন্ধকার; CARTO dark tile এখন API key চায়
 
 ### Result টেবিল
 
@@ -638,14 +646,15 @@ Website demo এর জন্য, কিন্তু report এর research ques
 
 ### Phase 4: Frontend
 
-- [ ] Map, control panel, algorithm picker, preset route
-- [ ] Explored animation, path, hotspot layer আর legend
-- [ ] Result টেবিল, "সব তুলনা করো" mode, edge hover breakdown
+- [x] Map, control panel, algorithm picker, preset route
+- [x] Explored animation, path, hotspot layer আর legend
+- [x] Result টেবিল, "সব তুলনা করো" mode, edge hover breakdown
+- [x] Dark mode, loading অবস্থা, বাংলা error বার্তা (Phase 5 থেকে আগেই)
 
 ### Phase 5: Replanning ও polish
 
 - [ ] Frontend এ trip simulation (`/api/replan` Phase 3 এ হয়ে গেছে)
-- [ ] Dark mode, loading অবস্থা, error বার্তা
+- [x] Dark mode, loading অবস্থা, error বার্তা (Phase 4 এ হয়ে গেছে)
 - [ ] `run_experiments.py` চালিয়ে `results/` এর CSV বানানো
 - [ ] Calibration টেবিল পূরণ, `README.md` এ চালানোর নিয়ম
 

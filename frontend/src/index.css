@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* রং role হিসেবে; light আর dark আলাদা করে বাছাই করা, স্বয়ংক্রিয় উল্টানো না */
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0;
+  --surface-1: #fcfcfb;
+  --surface-2: #f0efec;
+  --border: #dddcd7;
+  --ink-1: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #74736e;
+  --accent: #2a78d6;
+  --accent-ink: #ffffff;
+  --row-best: #e6f0fb;
+  --danger: #d03b3b;
+  --start: #0ca30c;
+  --goal: #d03b3b;
+  --work: #ec835a;
+  --hotspot: #74736e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211;
+  --surface-1: #1a1a19;
+  --surface-2: #262624;
+  --border: #383835;
+  --ink-1: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #9a998f;
+  --accent: #3987e5;
+  --accent-ink: #ffffff;
+  --row-best: #1c2c40;
+  --danger: #e66767;
+  --start: #0ca30c;
+  --goal: #e66767;
+  --work: #ec835a;
+  --hotspot: #9a998f;
+}
+
+@theme {
+  --font-sans: "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-row-best: var(--row-best);
+  --color-danger: var(--danger);
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--surface-0); color: var(--ink-1); }
+
+/* Leaflet এর popup/tooltip theme মেনে চলবে */
+.leaflet-container { font-family: var(--font-sans); background: var(--surface-2); }
+.leaflet-tooltip { background: var(--surface-1); color: var(--ink-1); border-color: var(--border); }
+.leaflet-tooltip-top::before { border-top-color: var(--surface-1); }
+.leaflet-control-attribution { background: color-mix(in srgb, var(--surface-1) 80%, transparent) !important; color: var(--ink-3); }
+.leaflet-control-attribution a { color: var(--ink-2); }
+.map-pin { background: transparent; border: none; }
+[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+
+input[type="range"] { accent-color: var(--accent); }

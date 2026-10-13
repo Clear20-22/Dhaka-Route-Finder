@@ -65,6 +65,12 @@ class TestGetEndpoints:
         r = client.get("/api/nearest-node", params={"lat": 23.7501, "lng": 90.4049}).json()
         assert r["node"] == 2 and r["distance_m"] < 20
 
+    def test_nearest_edge(self, client):
+        # 1 আর 4 এর মাঝামাঝি, ঘুরপথের রাস্তার উপর
+        r = client.get("/api/nearest-edge", params={"lat": 23.7524, "lng": 90.4026}).json()
+        assert {r["u"], r["v"]} == {1, 4}
+        assert len(r["coords"]) >= 2
+
     def test_nearest_node_validates(self, client):
         assert client.get("/api/nearest-node", params={"lat": 123, "lng": 90}).status_code == 422
 

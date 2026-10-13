@@ -41,6 +41,13 @@ class SnappedNode(BaseModel):
     distance_m: float                                 # click করা জায়গা থেকে কত দূরে
 
 
+class NearestEdge(BaseModel):
+    u: int
+    v: int
+    name: str | None
+    coords: list[LatLngPair]                          # রাস্তার আকার, map এ আঁকার জন্য
+
+
 class EdgeBreakdown(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

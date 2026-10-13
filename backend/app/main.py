@@ -14,9 +14,9 @@ from app import replan as rp
 from app.config import load_hotspots, load_weights
 from app.cost import CostContext, build_search_graph, edge_breakdown, make_heuristic
 from app.geo import haversine_m
-from app.graph_store import load_graph, nearest_node
+from app.graph_store import edge_coords, load_graph, nearest_edge, nearest_node
 from app.scenario import Scenario
-from app.schemas import (EdgeBreakdown, LatLng, ReplanRequest, ReplanResponse, ResultOut, ScenarioIn,
+from app.schemas import (EdgeBreakdown, LatLng, NearestEdge, ReplanRequest, ReplanResponse, ResultOut, ScenarioIn,
                          SearchRequest, SearchResponse, SnappedNode)
 from app.search import ALGORITHMS
 from app.search.base import INF, SearchGraph, SearchLimits, SearchResult
@@ -167,6 +167,13 @@ def _register_routes(app: FastAPI) -> None:
     @app.get("/api/nearest-node", response_model=SnappedNode)
     def nearest(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180)):
         return _snap(_state(request), LatLng(lat=lat, lng=lng))
+
+    @app.get("/api/nearest-edge", response_model=NearestEdge)
+    def nearest_road(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180)):
+        """খোঁড়াখুঁড়ি দেওয়ার জন্য click এর কাছের রাস্তা।"""
+        g = _state(request).g
+        u, v, k = nearest_edge(g, lat, lng)
+        return NearestEdge(u=u, v=v, name=_road_name(g.edges[u, v, k]), coords=edge_coords(g, u, v, k))
 
     @app.get("/api/config/weights")
     def weights(request: Request):
