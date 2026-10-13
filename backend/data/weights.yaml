@@ -62,3 +62,5 @@ limits:
   timeout_ms: 10000
   ids_max_depth: 400
   explored_trace_cap: 50000
+  snap_warning_m: 300       # click করা জায়গা এর বেশি দূরে road থেকে হলে warning
+  replan_min_gain_min: 0.5  # নতুন route অন্তত এত মিনিট ভালো হলে তবেই বদলাবে

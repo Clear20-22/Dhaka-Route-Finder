@@ -484,6 +484,14 @@ def search(sg: SearchGraph, start, goal, h, limits) -> SearchResult: ...
 
 Frontend যাতে সরাসরি আঁকতে পারে, তাই `path` আর `explored` lat/lng জোড়া হিসেবে আসবে। Start থেকে goal এ পৌঁছানোর কোনো পথ না থাকলে `status` হবে `not_found`, আর `warnings` এ কারণ লেখা থাকবে।
 
+উপরের উদাহরণের বাইরে response এ আরও থাকে:
+
+- `start` আর `goal`: click যে node এ snap হলো (`node`, `lat`, `lng`, `distance_m`)। `limits.snap_warning_m` এর বেশি দূরে হলে warning।
+- প্রতিটা result এ `path_nodes`: OSM node id, কারণ `/api/replan` এর `remaining_path` node id চায়।
+- `path_edges` এর প্রতিটায় `name` (রাস্তার নাম, বেশিরভাগ বাংলায়) আর `highway`, hover এর জন্য।
+- `cost_min` ∞ হলে `null`, কারণ JSON এ ∞ নেই।
+- Response gzip করা: সাতটা algorithm এর explored সহ ~৩.৬ MB থেকে ~৭০০ KB।
+
 ## ৯. Frontend
 
 বাম পাশে control panel (প্রায় ৩২০px), ডানে পুরো map, আর নিচে ভাঁজ করা যায় এমন result টেবিল। Light আর dark দুই theme থাকবে।
@@ -540,7 +548,17 @@ POST /api/replan
 }
 ```
 
-Response এ থাকবে `changed` (true বা false), `reason` (যেমন `blocked_node_on_path`), `old_remaining_cost_min`, `new_cost_min`, আর নতুন route এর পুরো `SearchResult`।
+Response এ থাকবে `changed` (true বা false), `reason`, `old_remaining_cost_min`, `new_cost_min`, `warnings`, আর নতুন route এর পুরো `SearchResult` (`result`)।
+
+| `reason` | কখন | `changed` |
+| --- | --- | --- |
+| `blocked_node_on_path` | বাকি path এর কোনো মোড় অবরোধে বন্ধ | true |
+| `impassable_edge_on_path` | কোনো মোড় বন্ধ না, কিন্তু রাস্তা ডুবে গেছে (বা ambulance এর জন্য বন্ধ) | true |
+| `better_route_found` | পুরনো path খোলা, কিন্তু নতুনটা অন্তত `limits.replan_min_gain_min` মিনিট ভালো | true |
+| `no_change` | পুরনো path ই যথেষ্ট ভালো | false |
+| `no_route` | পুরনো path বন্ধ আর নতুন কোনো পথও নেই | false |
+
+`replan_min_gain_min` (০.৫ মিনিট) থাকায় প্রায় সমান দুই route এর মধ্যে বারবার লাফালাফি হয় না।
 
 ## ১১. Testing ও calibration
 
@@ -614,8 +632,9 @@ Website demo এর জন্য, কিন্তু report এর research ques
 
 ### Phase 3: Backend API
 
-- [ ] FastAPI endpoint, Pydantic schema, frontend এর জন্য CORS
-- [ ] `path_edges` breakdown আর `explored` এর lat/lng
+- [x] FastAPI endpoint, Pydantic schema, frontend এর জন্য CORS (`CORS_ORIGINS` env, default Vite এর `localhost:5173`)
+- [x] `path_edges` breakdown আর `explored` এর lat/lng
+- [x] `/api/replan` (Phase 5 এর backend অংশ আগেই) আর API test
 
 ### Phase 4: Frontend
 
@@ -625,7 +644,7 @@ Website demo এর জন্য, কিন্তু report এর research ques
 
 ### Phase 5: Replanning ও polish
 
-- [ ] Trip simulation আর `/api/replan`
+- [ ] Frontend এ trip simulation (`/api/replan` Phase 3 এ হয়ে গেছে)
 - [ ] Dark mode, loading অবস্থা, error বার্তা
 - [ ] `run_experiments.py` চালিয়ে `results/` এর CSV বানানো
 - [ ] Calibration টেবিল পূরণ, `README.md` এ চালানোর নিয়ম
