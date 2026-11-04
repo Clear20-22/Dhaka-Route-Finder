@@ -1,15 +1,391 @@
-<!doctype html>
-<html lang="bn">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dhaka Smart Route Finder</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dhaka Smart Router</title>
+  
+  <!-- Favicon (Inlined SVG) -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563eb'/><text x='50%' y='68%' font-size='55' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'>AI</text></svg>">
+
+  <!-- Local Leaflet CSS -->
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  
+  <!-- Custom Modern Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css?v=3.1.0">
+</head>
+<body>
+
+  <!-- ==========================================
+       TOP CONTROL BAR
+       ========================================== -->
+  <header id="navbar">
+    
+    <!-- 1. Top Bar: Branding & Mobile Quick Actions -->
+    <div class="nav-top-row">
+      <div class="nav-brand">
+        <div class="brand-logo">AI</div>
+        <div class="brand-info">
+          <h1 class="brand-title">Dhaka Smart Router</h1>
+          <div class="brand-sub-row">
+            <span class="brand-tag">7 AI Algorithms</span>
+            <span id="graph-badge" class="brand-tag" title="Real OpenStreetMap road graph of Dhaka">OSM graph</span>
+            <span id="backend-badge" class="badge badge-checking">⏳ Connecting...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Fast-Action Buttons (Displayed on mobile/tablet) -->
+      <div class="nav-mobile-actions">
+        <button id="btn-mobile-run" class="btn btn-primary btn-mobile-run" title="Run Search Simulation">
+          ▶ Run
+        </button>
+        <button id="btn-mobile-menu" class="btn btn-outline btn-mobile-menu" aria-label="Toggle navigation options" title="Open control drawer">
+          <span class="hamburger-icon">☰</span>
+          <span class="menu-label">Options</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Controls Container (Inline on Desktop, Expandable Drawer on Mobile) -->
+    <div id="nav-collapse" class="nav-collapse">
+      <!-- 2. The 5 main action buttons -->
+      <div class="nav-core-controls h-scroll">
+        <div class="nav-btn-group">
+          <button id="btn-run" class="btn btn-primary" title="Simulate Algorithm Search along real streets">
+            ▶ Run A*
+          </button>
+          <button id="btn-step" class="btn btn-outline" title="Step-by-step search debug">
+            ⏭ Step Mode
+          </button>
+          <button id="btn-compare" class="btn btn-secondary" title="Benchmark all 7 algorithms">
+            📊 Compare
+          </button>
+          <button id="btn-clear" class="btn btn-ghost" title="Reset route">
+            ✕ Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. "More" (⋯) menu: every other setting -->
+      <div id="nav-more" class="nav-more">
+        <button id="btn-nav-more" class="btn btn-ghost btn-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-menu" title="Algorithm, objective, vehicle and map settings">
+          ⋯
+        </button>
+        <div id="nav-more-menu" class="nav-more-menu">
+          <div class="more-section">
+            <label class="more-label" for="sel-algo">Algorithm</label>
+            <select id="sel-algo" class="nav-select select-algo">
+              <option value="astar" selected>A* (A-Star) — Optimal</option>
+              <option value="ucs">Dijkstra / UCS — Guaranteed</option>
+              <option value="gbfs">Greedy Best-First — Heuristic</option>
+              <option value="bidirectional">Bidirectional — Dual Wave</option>
+              <option value="ids">Iterative Deepening (IDS / IDDFS) — Depth by Depth</option>
+              <option value="bfs">Breadth-First (BFS) — Fewest Hops</option>
+              <option value="dfs">Depth-First (DFS) — Deep Branch</option>
+            </select>
+          </div>
+
+          <div class="more-section">
+            <label class="more-label" for="sel-cost-mode">Objective</label>
+            <select id="sel-cost-mode" class="nav-select select-mode">
+              <option value="balanced" selected>Balanced (Time + Safety)</option>
+              <option value="fastest">Fastest Travel Time</option>
+              <option value="safest">Maximum Safety (Night)</option>
+              <option value="shortest">Shortest Distance (km)</option>
+            </select>
+          </div>
+
+          <div class="more-section">
+            <label class="more-label" for="sel-vehicle">Vehicle</label>
+            <select id="sel-vehicle" class="nav-select select-vehicle" title="Vehicle type alters congestion delay, corridor clearance, and speed">
+              <option value="car" selected>🚗 Private Car</option>
+              <option value="bike">🏍️ Motorcycle</option>
+              <option value="bus">🚌 Public Bus</option>
+              <option value="ambulance">🚑 Ambulance (Priority)</option>
+            </select>
+          </div>
+
+          <div class="more-divider"></div>
+
+          <div class="more-section">
+            <label class="more-label" for="sel-speed">Search animation speed</label>
+            <select id="sel-speed" class="nav-select select-speed">
+              <option value="9000">Slow (~9 s)</option>
+              <option value="4500" selected>Normal (~4.5 s)</option>
+              <option value="2000">Fast (~2 s)</option>
+              <option value="0">Instant</option>
+            </select>
+          </div>
+
+          <div class="more-section">
+            <span class="more-label">Map style</span>
+            <div class="tile-switcher">
+              <button class="tile-btn active" data-tile="google_streets" title="Google Maps Real Streets">Google</button>
+              <button class="tile-btn" data-tile="satellite" title="Satellite View">Satellite</button>
+              <button class="tile-btn" data-tile="osm" title="OpenStreetMap">OSM</button>
+              <button class="tile-btn" data-tile="dark" title="Dark High-Tech">Dark</button>
+            </div>
+          </div>
+
+          <div class="more-section more-toggles">
+            <button id="btn-toggle-graph" class="btn btn-outline btn-toggle-50m" title="Show the graph's nodes (intersections) and edges (roads) in the visible area">
+              🕸️ Road Graph: OFF
+            </button>
+            <button id="btn-sound" class="btn btn-ghost" title="Toggle sound feedback">
+              🔊 Sound
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==========================================
+       SUB-BAR: QUICK SCENARIOS & INTERACTION GUIDE
+       ========================================== -->
+  <div id="presets-bar">
+    <div class="presets-left h-scroll">
+      <span class="presets-title" title="Roads you changed by clicking the map">🚧 <span class="presets-title-text">Road incidents:</span></span>
+      <span id="trouble-count" class="chip chip-count" title="Roads you blocked, flooded or jammed">0 roads changed</span>
+      <button id="btn-reset-roads" class="chip chip-reset" title="Clear every jam, flood and block">🧹 Clear All Road Blocks</button>
+    </div>
+
+    <div class="presets-right">
+      <button id="btn-toggle-trouble-mode" class="chip chip-trouble-mode" title="Switch what a map click does: set Start/Destination, or block a road">🖱️ Mode: Set Start/Dest</button>
+      <span class="desktop-only-hint">🖱️ <b>Click the map</b> for Start/Dest • <b>Right-click a road</b> to block / jam it</span>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MAIN WORKSPACE & FULL MAP
+       ========================================== -->
+  <main id="workspace">
+    <!-- Leaflet Map Container -->
+    <div id="map"></div>
+
+    <!-- Active Route Floating Pill (Clean Centered Badge) -->
+    <div id="route-indicator" class="route-pill">
+      <div class="pill-node">
+        <span class="dot dot-green"></span>
+        <span class="pill-tag">Start:</span>
+        <strong id="lbl-source">Click anywhere on map</strong>
+      </div>
+      <span class="pill-divider">➔</span>
+      <div class="pill-node">
+        <span class="dot dot-red"></span>
+        <span class="pill-tag">Dest:</span>
+        <strong id="lbl-dest">Click anywhere on map</strong>
+      </div>
+      <button id="btn-swap-nodes" class="pill-action-btn" title="Swap Source and Destination">⇄ Swap</button>
+    </div>
+
+    <!-- ==========================================
+         INLINE MAP-CLICK ROAD TROUBLE POPUP (1-CLICK SETUP)
+         ========================================== -->
+    <div id="quick-trouble-card" class="quick-trouble-card hidden">
+      <div class="qt-header">
+        <div class="qt-title-box">
+          <div class="qt-badge">ROAD INCIDENT CONTROLLER</div>
+          <strong id="qt-road-name">Road Name</strong>
+          <span id="qt-road-nodes" class="qt-sub">From ➔ To</span>
+        </div>
+        <button id="qt-close" class="qt-close-btn">&times;</button>
+      </div>
+
+      <div class="qt-body">
+        <div class="qt-extent-row">
+          <label class="qt-label" for="sel-extent">Apply to:</label>
+          <select id="sel-extent" class="qt-extent-select" title="How much of this road the incident covers">
+            <option value="0" selected>This piece only</option>
+            <option value="200">200 m of this road</option>
+            <option value="500">500 m of this road</option>
+            <option value="1000">1 km of this road</option>
+          </select>
+          <label class="qt-both-dir" title="Divided roads are two one-way roads side by side in OpenStreetMap; also change the other side">
+            <input type="checkbox" id="chk-both-directions" checked> Both directions
+          </label>
+        </div>
+        <div class="qt-label">1-Click Incidents:</div>
+        <div class="qt-actions">
+          <button class="qt-btn btn-jam" data-trouble="jam">🚗 ভারী জ্যাম (Jam 3.0x)</button>
+          <button class="qt-btn btn-flood" data-trouble="water">🌧️ পানি জমে বন্ধ (Flooded)</button>
+          <button class="qt-btn btn-protest" data-trouble="protest">📢 মিছিল/সমাবেশ (Rally Block)</button>
+          <button class="qt-btn btn-const" data-trouble="construction">🚧 রাস্তার কাজ (Construction)</button>
+          <button class="qt-btn btn-closed" data-trouble="closed">⛔ রাস্তা বন্ধ (Road Blocked)</button>
+          <button class="qt-btn btn-normal" data-trouble="normal">🧹 স্বাভাবিক রাস্তা (Normal Flow)</button>
+        </div>
+
+        <div class="qt-custom-toggle-wrap">
+          <button id="btn-toggle-custom-sliders" class="btn-text-link">🎚️ Custom Tuning Sliders ▾</button>
+        </div>
+
+        <div id="qt-custom-controls" class="qt-custom-box hidden">
+          <div class="qt-slider-group">
+            <div class="slider-row-head">
+              <span>Traffic Jam Factor:</span>
+              <strong id="val-jam-factor">1.0x</strong>
+            </div>
+            <input type="range" id="slider-jam" min="1.0" max="5.0" step="0.1" value="1.0" class="qt-slider">
+          </div>
+
+          <div class="qt-slider-group">
+            <div class="slider-row-head">
+              <span>Base Speed Limit:</span>
+              <strong id="val-speed-limit">40 km/h</strong>
+            </div>
+            <input type="range" id="slider-speed" min="5" max="80" step="1" value="40" class="qt-slider">
+          </div>
+
+          <div class="qt-slider-group">
+            <div class="slider-row-head">
+              <span>Crime / Danger Risk:</span>
+              <strong id="val-crime-risk">0.05</strong>
+            </div>
+            <input type="range" id="slider-crime" min="0.0" max="1.0" step="0.05" value="0.05" class="qt-slider">
+          </div>
+
+          <button id="btn-apply-custom-trouble" class="btn btn-sm btn-primary btn-block">
+            Apply Custom Parameters
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Metrics & Route Results Panel (Left) -->
+    <aside id="metrics-panel" class="floating-panel panel-left hidden">
+      <div class="panel-header">
+        <div>
+          <h3>Route Analytics</h3>
+          <p id="algo-subtitle" class="panel-sub">A* Search Results</p>
+        </div>
+        <div class="panel-header-actions">
+          <button id="btn-drive-route" class="btn btn-xs btn-primary" title="Animate vehicle driving along the route">🚗 Drive</button>
+          <button id="btn-close-metrics" class="panel-close-btn">&times;</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-val text-blue" id="m-cost">--</div>
+          <div class="kpi-lbl" id="m-cost-lbl">Effective Time</div>
+          <div class="kpi-desc">Traffic & delay factored</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val" id="m-dist">--</div>
+          <div class="kpi-lbl">Total Distance</div>
+          <div class="kpi-desc">Real road km</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val text-purple" id="m-nodes">--</div>
+          <div class="kpi-lbl">Nodes Explored</div>
+          <div class="kpi-desc">Search efficiency</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-val text-green" id="m-time">--</div>
+          <div class="kpi-lbl">Computation</div>
+          <div class="kpi-desc">Python search time</div>
+        </div>
+      </div>
+
+      <div class="section-title">Turn-by-Turn Path</div>
+      <div id="route-steps" class="steps-container"></div>
+    </aside>
+
+    <!-- Floating Step-by-Step Debug Panel (Right) -->
+    <aside id="step-panel" class="floating-panel panel-right hidden">
+      <div class="panel-header">
+        <div>
+          <h3>Step-by-Step Debug</h3>
+          <p class="panel-sub">Frontier Expansion Walkthrough</p>
+        </div>
+        <button id="btn-next-step" class="btn btn-sm btn-primary">Next Step ⏭</button>
+      </div>
+
+      <div class="step-stats">
+        <div class="step-stat-row">
+          <span>Step Count:</span>
+          <strong id="step-count">0</strong>
+        </div>
+        <div class="step-stat-row">
+          <span>Current Node:</span>
+          <strong id="step-node">—</strong>
+        </div>
+        <div class="step-stat-row">
+          <span>g(n) Cost:</span>
+          <strong id="step-g">—</strong>
+        </div>
+        <div class="step-stat-row">
+          <span>h(n) Heuristic:</span>
+          <strong id="step-h">—</strong>
+        </div>
+        <div class="step-stat-row">
+          <span>f(n) Total:</span>
+          <strong id="step-f" class="text-blue">—</strong>
+        </div>
+      </div>
+
+      <div class="section-title">Open List (Active Frontier)</div>
+      <div id="step-openlist" class="openlist-box"></div>
+    </aside>
+
+    <!-- Search progress banner -->
+    <div id="search-status" class="search-status hidden"></div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <!-- ==========================================
+       MODAL: 7 ALGORITHMS COMPARISON MATRIX
+       ========================================== -->
+  <div id="modal-compare" class="modal-backdrop hidden">
+    <div class="modal-card modal-extra-wide">
+      <div class="modal-header">
+        <div>
+          <h3>AI Algorithms Benchmark Comparison</h3>
+          <p class="modal-sub">Same start &amp; destination, same live road conditions, on the real OpenStreetMap road graph</p>
+        </div>
+        <button id="btn-close-compare" class="modal-close-btn">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="table-scroll">
+          <table class="benchmark-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Status</th>
+                <th>Effective Time</th>
+                <th>Physical Distance</th>
+                <th>Nodes Explored</th>
+                <th>Python Latency</th>
+                <th>Optimality Analysis</th>
+              </tr>
+            </thead>
+            <tbody id="compare-table-body">
+              <!-- Dynamically populated via app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Leaflet JavaScript -->
+  <script src="vendor/leaflet/leaflet.js"></script>
+
+  <!-- App (ES modules): app.js imports the other files in js/ -->
+  <script type="module" src="js/app.js?v=3.1.0"></script>
+
+  <!-- If the app could not start (old cached file, very old browser), say so instead of failing silently -->
+  <script>
+    window.addEventListener("load", function () {
+      if (window.__dhakaAppStarted) return;
+      var toast = document.getElementById("toast");
+      toast.textContent = "⚠️ The app could not load. Press Cmd+Shift+R (Safari: Cmd+Option+R) to reload; make sure the server runs with: python3 run.py";
+      toast.className = "toast toast-error";
+    });
+  </script>
+</body>
 </html>
