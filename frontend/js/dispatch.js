@@ -13,6 +13,7 @@ import { apiClient } from "./api_client.js";
 import { map, beamRenderer } from "./map.js";
 import { showToast, soundClick, soundSuccess, soundWarn } from "./ui.js";
 import { esc, fmt, toPairs } from "./utils.js";
+import { setTroubleMode } from "./incidents.js";
 
 const SERVICE = {
   fire: { icon: "🚒", color: "#ef4444", label: "Fire unit", place: "Fire station" },
@@ -92,9 +93,16 @@ function stationPopup(st) {
     }
     map.closePopup();
     await loadStations();
+    // + / −: open the popup again with the new number, so several clicks in a row work
+    const fresh = act === "remove" ? null : d.stations.find(s => s.id === st.id);
+    if (fresh) openStationPopup(fresh);
     replan({ waves: false });
   });
   return box;
+}
+
+function openStationPopup(st) {
+  L.popup({ offset: [0, -6] }).setLatLng([st.lat, st.lng]).setContent(stationPopup(st)).openOn(map);
 }
 
 function drawStations() {
@@ -107,7 +115,7 @@ function drawStations() {
       (used ? ` · sending ${used}` : ""), { direction: "top", offset: [0, -8] });
     m.on("click", (ev) => {
       L.DomEvent.stopPropagation(ev);
-      L.popup({ offset: [0, -6] }).setLatLng([st.lat, st.lng]).setContent(stationPopup(st)).openOn(map);
+      openStationPopup(st);
     });
     stationLayer.addLayer(m);
   });
@@ -200,7 +208,11 @@ async function replan({ waves = true } = {}) {
   try {
     plan = await apiClient.dispatchPlan(d.incidents, d.strategy, waves);
   } catch (err) {
-    if (token === d.token) showToast(`❌ ${err.message}`, "error");
+    if (token === d.token) {
+      showToast(`❌ ${err.message}`, "error");
+      drawIncidents();   // still show where the incidents are; the next plan will include them
+      setPhase(`⚠️ Could not plan: ${err.message}`);
+    }
     return;
   }
   if (token !== d.token) return;
@@ -289,9 +301,16 @@ function revealRoutes(plan, token) {
 }
 
 // 3. The units drive. Screen time is proportional to the real arrival time, so the order is real.
+function markArrived(inc, a) {
+  const row = panel.querySelector(`[data-row="${inc.id}|${a.service}|${a.stationId}"]`);
+  if (row) row.classList.add("arrived");
+}
+
 function driveUnits(plan, token) {
   return new Promise(resolve => {
     unitLayer.clearLayers();
+    // A station on the incident's own road node has no route to drive: it is there already
+    allAssignments(plan).filter(x => x.a.route.length <= 1).forEach(({ inc, a }) => markArrived(inc, a));
     const items = allAssignments(plan).filter(x => x.a.route.length > 1);
     if (!items.length) { setPhase(""); return resolve(); }
     const worst = Math.max(...items.map(x => x.a.etaMin), 0.1);
@@ -331,8 +350,7 @@ function driveUnits(plan, token) {
         if (p >= 1) {
           u.arrived = true;
           unitLayer.removeLayer(u.marker);
-          const row = panel.querySelector(`[data-row="${u.inc.id}|${u.a.service}|${u.a.stationId}"]`);
-          if (row) row.classList.add("arrived");
+          markArrived(u.inc, u.a);
         } else {
           moving = true;
         }
@@ -453,12 +471,15 @@ function setMode(on) {
   const layers = [stationLayer, waveLayer, routeLayer, incidentLayer, unitLayer];
   if (on) {
     onEnterMode();   // clears the normal Start -> Destination route
+    if (state.troubleMode) setTroubleMode(false, true);   // map clicks place incidents again
     layers.forEach(l => l.addTo(map));
-    if (d.plan) map.getContainer().classList.add("search-focus");
     showToast("🚨 Emergency mode: choose what happened, then click the map", "info", 5000);
+    // Plan again: an animation stopped by leaving the mode, or roads changed meanwhile
+    if (d.incidents.length) replan({ waves: false });
   } else {
     d.token++;
     [waveLayer, unitLayer].forEach(l => l.clearLayers());
+    setPhase("");
     layers.forEach(l => map.removeLayer(l));
     map.closePopup();
     map.getContainer().classList.remove("search-focus");
@@ -506,6 +527,7 @@ export async function initDispatch({ onEnter } = {}) {
       showToast(`❌ ${err.message}`, "error");
       return;
     }
+    map.closePopup();   // an open popup may belong to a station that no longer exists
     showToast("Stations are back to the OpenStreetMap list with default units", "info");
     replan({ waves: false });
     drawStations();
@@ -514,7 +536,7 @@ export async function initDispatch({ onEnter } = {}) {
   // A blocked or jammed road changes who is nearest: plan again
   window.addEventListener("roads-changed", () => { if (state.emergencyMode && d.incidents.length) replan({ waves: false }); });
 
-  // Far out, stations shrink to dots so 500+ of them do not hide the map
+  // Far out, stations shrink to dots so hundreds of them do not hide the map
   const zoomClass = () => map.getContainer().classList.toggle("zoom-far", map.getZoom() < 14);
   map.on("zoomend", zoomClass);
   zoomClass();

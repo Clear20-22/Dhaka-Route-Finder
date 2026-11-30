@@ -203,17 +203,15 @@ export function initIncidents() {
   });
 
   // "Block Roads" mode: map clicks open this card instead of setting Start/Destination
-  const btnToggleTrouble = document.getElementById("btn-toggle-trouble-mode");
-  btnToggleTrouble.addEventListener("click", () => {
-    state.troubleMode = !state.troubleMode;
-    if (state.troubleMode) {
-      btnToggleTrouble.textContent = "🚧 Mode: Block Roads";
-      btnToggleTrouble.classList.add("active-trouble");
-      showToast("🚧 Block Roads mode: click any road to block, flood or jam it", "warn");
-    } else {
-      btnToggleTrouble.textContent = "🖱️ Mode: Set Start/Dest";
-      btnToggleTrouble.classList.remove("active-trouble");
-      showToast("🖱️ Start/Dest mode: click the map to set Start and Destination", "info");
-    }
-  });
+  document.getElementById("btn-toggle-trouble-mode").addEventListener("click", () => setTroubleMode(!state.troubleMode));
+}
+
+export function setTroubleMode(on, silent = false) {
+  const btn = document.getElementById("btn-toggle-trouble-mode");
+  state.troubleMode = on;
+  btn.textContent = on ? "🚧 Mode: Block Roads" : "🖱️ Mode: Set Start/Dest";
+  btn.classList.toggle("active-trouble", on);
+  if (silent) return;
+  if (on) showToast("🚧 Block Roads mode: click any road to block, flood or jam it", "warn");
+  else showToast("🖱️ Start/Dest mode: click the map to set Start and Destination", "info");
 }

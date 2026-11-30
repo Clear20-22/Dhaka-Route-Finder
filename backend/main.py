@@ -7,7 +7,9 @@ and the emergency dispatcher (which fire / ambulance / police units go to which 
 Also serves the static frontend.
 """
 
+import functools
 import os
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -27,6 +29,21 @@ from backend.dispatch import (StationRegistry, plan_dispatch, INCIDENT_TYPES, SE
 graph = ROAD_GRAPH
 cost_engine = CostEngine(graph.edges)
 stations = StationRegistry(graph)   # fire stations, hospitals, police stations
+
+# FastAPI runs these endpoints in parallel threads, but there is only ONE cost engine and its
+# settings (vehicle, cost mode) change per request. Example: blocking a road makes the browser
+# re-route AND re-plan the dispatch at the same time; without this lock the route could be
+# priced with the dispatcher's fire truck. So requests that use the engine run one at a time.
+ENGINE_LOCK = threading.Lock()
+
+
+def one_at_a_time(endpoint):
+    @functools.wraps(endpoint)
+    def wrapper(*args, **kwargs):
+        with ENGINE_LOCK:
+            return endpoint(*args, **kwargs)
+    return wrapper
+
 
 app = FastAPI(
     title="Dhaka AI Smart Router API",
@@ -198,6 +215,7 @@ def snap(req: SnapRequest):
 
 
 @app.post("/api/route")
+@one_at_a_time
 def compute_route(req: RouteRequest):
     """Runs one AI search algorithm from the start point to the destination point."""
     method = ALGORITHMS.get((req.algorithm or "astar").lower())
@@ -224,6 +242,7 @@ def compute_route(req: RouteRequest):
 
 
 @app.post("/api/benchmark")
+@one_at_a_time
 def compute_benchmark(req: BenchmarkRequest):
     """Runs all 7 algorithms on the same start/destination and returns their metrics."""
     _apply_settings(req)
@@ -234,6 +253,7 @@ def compute_benchmark(req: BenchmarkRequest):
 
 
 @app.post("/api/edge/update")
+@one_at_a_time
 def update_edge(req: EdgeUpdateRequest):
     """Sets live conditions on a clicked road (and optionally the same road around it)."""
     if req.edgeId not in graph.edges:
@@ -254,12 +274,14 @@ def update_edge(req: EdgeUpdateRequest):
 
 
 @app.get("/api/edges/troubled")
+@one_at_a_time
 def troubled_edges():
     """All roads whose conditions were changed by the user (drawn as coloured lines on the map)."""
     return {"edges": [graph.public_edge(eid) for eid in sorted(cost_engine.modified)]}
 
 
 @app.post("/api/reset")
+@one_at_a_time
 def reset_roads():
     """Clears every jam / flood / block the user set."""
     cost_engine.reset_all_roads()
@@ -279,12 +301,14 @@ def dispatch_config():
 
 
 @app.get("/api/dispatch/stations")
+@one_at_a_time
 def dispatch_stations():
     """Every emergency station: OpenStreetMap ones plus the ones added in the app."""
     return {"stations": stations.public_list()}
 
 
 @app.post("/api/dispatch/stations")
+@one_at_a_time
 def add_station(req: StationIn):
     """Adds a station at a clicked map point."""
     if req.service not in SERVICES:
@@ -296,6 +320,7 @@ def add_station(req: StationIn):
 
 
 @app.post("/api/dispatch/stations/reset")
+@one_at_a_time
 def reset_stations():
     """Back to the OpenStreetMap stations with their default units."""
     stations.reset()
@@ -303,6 +328,7 @@ def reset_stations():
 
 
 @app.post("/api/dispatch/stations/{station_id}/units")
+@one_at_a_time
 def set_station_units(station_id: str, req: StationUnits):
     """Changes how many units a station has (0 = it has nothing to send)."""
     station = stations.stations.get(station_id)
@@ -313,6 +339,7 @@ def set_station_units(station_id: str, req: StationUnits):
 
 
 @app.delete("/api/dispatch/stations/{station_id}")
+@one_at_a_time
 def delete_station(station_id: str):
     if stations.stations.pop(station_id, None) is None:
         raise HTTPException(status_code=404, detail="Station not found.")
@@ -320,6 +347,7 @@ def delete_station(station_id: str):
 
 
 @app.post("/api/dispatch/plan")
+@one_at_a_time
 def dispatch_plan(req: DispatchRequest):
     """Decides which units go to which of the active incidents, under the live road conditions."""
     for inc in req.incidents:

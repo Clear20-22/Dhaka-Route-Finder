@@ -40,7 +40,8 @@ Dhaka-Route-Finder/
 │       └── utils.js                  # Haversine, HTML escaping, number format
 ├── scripts/                          # 🛠️ One-time tools (not used while the app runs)
 │   ├── build_osm_graph.py            # Downloads OSM roads (Overpass API) and builds the graph file
-│   └── build_facilities.py           # Downloads fire stations, hospitals, police stations
+│   ├── build_facilities.py           # Downloads + cleans fire stations, hospitals, police stations
+│   └── dispatch_experiment.py        # Greedy vs optimal dispatch on random cases (offline)
 ├── run.py                            # Single-command launcher (FastAPI + browser)
 ├── requirements.txt                  # Python packages
 └── README.md
@@ -136,10 +137,21 @@ Vehicles (car, motorcycle, bus, ambulance) change speed and how much jams affect
 Click **🚨 Emergency Dispatch**, choose what happened and how severe it is, and click the map.
 The dispatcher decides which station sends how many units, also for several incidents at once.
 
-**Stations** are real: 25 fire stations, 436 hospitals and 124 police stations from OpenStreetMap
-(`python3 scripts/build_facilities.py` rebuilds the list). OpenStreetMap has no vehicle counts, so
-each station starts with a default (fire 3, hospital 2 ambulances, police 3). Click a station to
-change its units or remove it; **＋ Add station** puts your own on the map.
+**Stations** are real: 17 fire stations, 224 hospitals and 95 police stations from OpenStreetMap
+(`python3 scripts/build_facilities.py` rebuilds the list). The raw OpenStreetMap list had 585
+entries and is cleaned by two rules on the name:
+- **Does it send vehicles?** Kept: hospitals / medical colleges, fire stations, police stations,
+  thanas, outposts, boxes, RAB. Removed (206): pharmacies, doctors' chambers, eye / dental / ENT
+  clinics, diagnostic centres, homeopathy, a veterinary hospital, one building or ward of a bigger
+  hospital, police offices and a mess, and a mosque and a shop tagged as fire stations.
+- **Is it the same place twice?** Removed (43): e.g. "Square Hospital" and "Square Hospitals" 8 m
+  apart, "Sabujbag Police Station" and "Sobujbag Thana", or a plain "Police Box" right next to
+  "Jahangir Gate Police Box". Nearby places with different names are never merged.
+
+`python3 scripts/build_facilities.py --clean-only` applies the cleaning again without internet.
+OpenStreetMap has no vehicle counts, so each station starts with a default (fire 3, hospital 2
+ambulances, police 3). Click a station to change its units or remove it; **＋ Add station** puts
+your own on the map.
 
 **Step 1 – what is needed** (low / medium / high severity):
 
@@ -167,8 +179,9 @@ own vehicle (fire truck, ambulance, police car), and jams, floods and blocked ro
   minutes over all units. If units run out, the lowest-priority needs are the ones left uncovered.
 
 The panel shows both totals. With plenty of free units they are usually equal; they differ when
-incidents compete for the same stations. In a test of 40 random cases with 4 fires within about
-2 km, the optimal plan was better in 21 (up to 20% lower total).
+incidents compete for the same stations. `python3 scripts/dispatch_experiment.py` runs 40 random
+cases of 4 fires within about 2 km: the optimal plan was better in 29 and equal in 11; when it was
+better, its total was 2.6% lower on average and at most 14% lower (greedy is never better).
 
 The map then shows the search wave from each incident, the route of every unit
 (red fire, green ambulance, blue police), and the units driving at speeds that follow their real
@@ -206,6 +219,10 @@ arrival times. **✓ Resolve** ends an incident and frees its units; blocking a 
 | POST | `/api/dispatch/stations/reset` | back to the OpenStreetMap stations |
 | POST | `/api/dispatch/plan` | decide which units go to which active incidents |
 
+FastAPI answers requests in parallel threads, but there is one cost engine whose settings (vehicle,
+cost mode) change per request. Requests that use it therefore run one at a time (`ENGINE_LOCK` in
+`backend/main.py`); otherwise a route could be priced with the dispatcher's fire truck.
+
 ---
 
 ## 🚀 How to Run
@@ -213,9 +230,12 @@ arrival times. **✓ Resolve** ends an incident and frees its units; blocking a 
 ```bash
 git clone https://github.com/Clear20-22/Dhaka-Route-Finder.git
 cd Dhaka-Route-Finder
-pip3 install -r requirements.txt
+python3 -m pip install -r requirements.txt
 python3 run.py
 ```
+
+(`python3 -m pip` installs into the same Python that `python3 run.py` uses; a plain `pip3` can
+belong to a different Python and then `run.py` stops with `ModuleNotFoundError: fastapi`.)
 
 It opens **http://localhost:8000** (map) and **http://localhost:8000/docs** (API docs).
 The road graph (`backend/data/dhaka_osm_graph.json`) is included, so no download is needed.

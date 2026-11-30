@@ -35,6 +35,8 @@ export function getActivePath() {
 export function stopRun() {
   state.runToken++;           // any running animation sees a new token and stops
   stopAutoStep();
+  state.stepModeActive = false;   // a new Start or Clear also ends Step Mode
+  stepPanel.classList.add("hidden");
   btnRun.disabled = false;
   btnRun.textContent = runLabel();
   setSearchStatus(null);

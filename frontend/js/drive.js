@@ -14,20 +14,22 @@ export function initDrive() {
 
   btnDriveRoute.addEventListener("click", () => {
     const route = getActivePath();
-    if (!route) {
+    const result = state.currentResult;
+    if (!route || !result || !result.pathFound) {
       showToast("⚠️ Find a route first before driving!", "warn");
       soundWarn();
       return;
     }
-    const latlngs = route.getLatLngs();
-    if (!latlngs || latlngs.length < 2) return;
+    // The whole route from the result (the drawn line may still be growing in its reveal animation)
+    const pts = result.routeCoordinates;
+    if (!pts || pts.length < 2) return;
     soundClick();
 
     if (state.activeDrivingAnimation) cancelAnimationFrame(state.activeDrivingAnimation);
     if (vehicleMarker) map.removeLayer(vehicleMarker);
 
     const vIcon = { car: "🚗", bike: "🏍️", bus: "🚌", ambulance: "🚑" }[state.vehicleType] || "🚗";
-    vehicleMarker = L.marker([latlngs[0].lat, latlngs[0].lng], {
+    vehicleMarker = L.marker([pts[0][0], pts[0][1]], {
       icon: L.divIcon({ html: `<div class="custom-vehicle-marker">${vIcon}</div>`, className: "vehicle-drive-marker-wrap", iconSize: [36, 36], iconAnchor: [18, 18] }),
       zIndexOffset: 3000
     }).addTo(map);
@@ -36,7 +38,6 @@ export function initDrive() {
     btnDriveRoute.disabled = true;
 
     // Constant speed along the road: position interpolated by distance travelled
-    const pts = latlngs.map(p => [p.lat, p.lng]);
     const cum = [0];
     for (let i = 0; i < pts.length - 1; i++) {
       cum.push(cum[i] + haversineKm(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]));
@@ -54,6 +55,12 @@ export function initDrive() {
 
     const frame = (ts) => {
       if (!vehicleMarker) { resetDriveButton(); return; }
+      if (getActivePath() !== route) {   // route cleared, replaced or re-planned: stop driving
+        map.removeLayer(vehicleMarker);
+        vehicleMarker = null;
+        resetDriveButton();
+        return;
+      }
       if (startTs === null) startTs = ts;
       const progress = Math.min(1, (ts - startTs) / durationMs);
       const d = progress * totalKm;

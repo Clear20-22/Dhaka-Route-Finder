@@ -9,14 +9,18 @@
    "east": 90.48
   },
   "counts": {
-   "fire": 25,
-   "ambulance": 436,
-   "police": 124
+   "fire": 17,
+   "ambulance": 224,
+   "police": 95
   },
   "defaultUnits": {
    "fire": 3,
    "ambulance": 2,
    "police": 3
+  },
+  "removedWhenCleaning": {
+   "doesNotSendVehicles": 206,
+   "duplicates": 43
   }
  },
  "stations": [
@@ -27,22 +31,6 @@
    "lng": 90.368175,
    "units": 2,
    "osmId": "node/6900268988"
-  },
-  {
-   "service": "ambulance",
-   "name": "A Block",
-   "lat": 23.738342,
-   "lng": 90.394941,
-   "units": 2,
-   "osmId": "node/13875345301"
-  },
-  {
-   "service": "ambulance",
-   "name": "AALOK HEALTHCARE",
-   "lat": 23.809046,
-   "lng": 90.367457,
-   "units": 2,
-   "osmId": "node/11947045499"
   },
   {
    "service": "ambulance",
@@ -70,14 +58,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Aalok Diagnostic Center",
-   "lat": 23.808743,
-   "lng": 90.36835,
-   "units": 2,
-   "osmId": "way/369712205"
-  },
-  {
-   "service": "ambulance",
    "name": "Abeer General Hospital",
    "lat": 23.748029,
    "lng": 90.398816,
@@ -86,35 +66,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Ad-Din Medical College Hospital ~ MaghBazar",
-   "lat": 23.7484,
-   "lng": 90.405595,
-   "units": 2,
-   "osmId": "node/12033287068"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ad-Din Women's Medical college & Hospital",
-   "lat": 23.748503,
-   "lng": 90.405068,
-   "units": 2,
-   "osmId": "node/871761335"
-  },
-  {
-   "service": "ambulance",
    "name": "Ad-din Barrister Rafiq-ul-haque Hospital",
    "lat": 23.695131,
    "lng": 90.432736,
    "units": 2,
    "osmId": "node/13005939040"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ad-din Berrister Rafiq-ul- Haque hospital,Jurain",
-   "lat": 23.694866,
-   "lng": 90.43283,
-   "units": 2,
-   "osmId": "node/13006805480"
   },
   {
    "service": "ambulance",
@@ -131,14 +87,6 @@
    "lng": 90.436634,
    "units": 2,
    "osmId": "node/9808273615"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ahammed Pharma",
-   "lat": 23.759013,
-   "lng": 90.364737,
-   "units": 2,
-   "osmId": "node/6908693911"
   },
   {
    "service": "ambulance",
@@ -166,35 +114,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Aichi Medical College Hospital",
-   "lat": 23.740981,
-   "lng": 90.478513,
-   "units": 2,
-   "osmId": "node/11097917006"
-  },
-  {
-   "service": "ambulance",
    "name": "Aitam Metarnity and General Hospital",
    "lat": 23.769524,
    "lng": 90.358059,
    "units": 2,
    "osmId": "node/6900268931"
-  },
-  {
-   "service": "ambulance",
-   "name": "Akij Insaf Diagnostic and Consultation Center",
-   "lat": 23.751604,
-   "lng": 90.36742,
-   "units": 2,
-   "osmId": "node/14252785351"
-  },
-  {
-   "service": "ambulance",
-   "name": "Akumunnessa Eye Clinic(আকুমুন্নেসা আই ক্লিনিক)",
-   "lat": 23.818245,
-   "lng": 90.366055,
-   "units": 2,
-   "osmId": "node/4322832184"
   },
   {
    "service": "ambulance",
@@ -222,35 +146,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Al Fateh Diagnostics",
-   "lat": 23.758658,
-   "lng": 90.390386,
-   "units": 2,
-   "osmId": "node/3003715875"
-  },
-  {
-   "service": "ambulance",
    "name": "Al Markajul Islami Hospital",
    "lat": 23.770874,
    "lng": 90.366682,
    "units": 2,
    "osmId": "node/6902633044"
-  },
-  {
-   "service": "ambulance",
-   "name": "Al Noor Eye Hospital ( Permanent Building )",
-   "lat": 23.752045,
-   "lng": 90.358039,
-   "units": 2,
-   "osmId": "node/12022698666"
-  },
-  {
-   "service": "ambulance",
-   "name": "Al RAzi Hospital Building",
-   "lat": 23.759049,
-   "lng": 90.390248,
-   "units": 2,
-   "osmId": "way/296574308"
   },
   {
    "service": "ambulance",
@@ -302,14 +202,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Al-Hakim eye hospital and Phaco Center, Hospital, Haque Plaza, Dhaka",
-   "lat": 23.707011,
-   "lng": 90.434512,
-   "units": 2,
-   "osmId": "node/11722235514"
-  },
-  {
-   "service": "ambulance",
    "name": "Al-Helal Hospital",
    "lat": 23.802763,
    "lng": 90.370642,
@@ -323,22 +215,6 @@
    "lng": 90.430621,
    "units": 2,
    "osmId": "node/12057091932"
-  },
-  {
-   "service": "ambulance",
-   "name": "Al-Noor Eye Hospital",
-   "lat": 23.753806,
-   "lng": 90.365708,
-   "units": 2,
-   "osmId": "way/1240697232"
-  },
-  {
-   "service": "ambulance",
-   "name": "Al-Noor Eye Hospital, Hospita",
-   "lat": 23.753814,
-   "lng": 90.365772,
-   "units": 2,
-   "osmId": "node/12014805277"
   },
   {
    "service": "ambulance",
@@ -358,22 +234,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Alok Healthcare",
-   "lat": 23.79434,
-   "lng": 90.353342,
-   "units": 2,
-   "osmId": "node/7283917085"
-  },
-  {
-   "service": "ambulance",
-   "name": "Alok health Care(আলোক হেলথ কেয়ার)",
-   "lat": 23.823468,
-   "lng": 90.364055,
-   "units": 2,
-   "osmId": "node/4432181527"
-  },
-  {
-   "service": "ambulance",
    "name": "American SuperSpecialty Hospital",
    "lat": 23.87049,
    "lng": 90.403546,
@@ -387,30 +247,6 @@
    "lng": 90.381972,
    "units": 2,
    "osmId": "node/4518419989"
-  },
-  {
-   "service": "ambulance",
-   "name": "Anwara Nursing Home(আনোয়ারা নার্সিং হোম)",
-   "lat": 23.826483,
-   "lng": 90.362732,
-   "units": 2,
-   "osmId": "node/4432181532"
-  },
-  {
-   "service": "ambulance",
-   "name": "Apollo Hospital Information Center, Health consultant",
-   "lat": 23.75222,
-   "lng": 90.38069,
-   "units": 2,
-   "osmId": "node/11928192988"
-  },
-  {
-   "service": "ambulance",
-   "name": "Apollo Hospitals Information Centre",
-   "lat": 23.739891,
-   "lng": 90.427608,
-   "units": 2,
-   "osmId": "node/12055114747"
   },
   {
    "service": "ambulance",
@@ -430,38 +266,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Aroggo niketon homio center",
-   "lat": 23.703551,
-   "lng": 90.424777,
-   "units": 2,
-   "osmId": "node/3744956568"
-  },
-  {
-   "service": "ambulance",
-   "name": "Asgar Ali Hospital",
-   "lat": 23.707838,
-   "lng": 90.423615,
-   "units": 2,
-   "osmId": "node/4527964655"
-  },
-  {
-   "service": "ambulance",
-   "name": "Asgar Ali Hospital , Dhaka",
-   "lat": 23.708584,
-   "lng": 90.422915,
-   "units": 2,
-   "osmId": "node/11760464566"
-  },
-  {
-   "service": "ambulance",
-   "name": "Asgar Ali Hospital Emergency Department",
-   "lat": 23.70755,
-   "lng": 90.423762,
-   "units": 2,
-   "osmId": "node/12925755865"
-  },
-  {
-   "service": "ambulance",
    "name": "Ashiq spelalista Hospital, Hospital",
    "lat": 23.772934,
    "lng": 90.367052,
@@ -475,30 +279,6 @@
    "lng": 90.453559,
    "units": 2,
    "osmId": "node/4608145192"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ashkona Medical Center",
-   "lat": 23.854823,
-   "lng": 90.415449,
-   "units": 2,
-   "osmId": "node/7430172581"
-  },
-  {
-   "service": "ambulance",
-   "name": "Asia Digital Eye Hospital, South Jatrabari, West Side of Dholaipar Flyover Toll Plaza, Dhaka",
-   "lat": 23.703855,
-   "lng": 90.434853,
-   "units": 2,
-   "osmId": "node/11716225063"
-  },
-  {
-   "service": "ambulance",
-   "name": "Asia Health Care and Diagonistic Centre(এসিয়া হেলথ কেয়ার অ্যান্ড ডায়াগনিস্টিক সেন্টার)",
-   "lat": 23.824303,
-   "lng": 90.363526,
-   "units": 2,
-   "osmId": "node/4432181536"
   },
   {
    "service": "ambulance",
@@ -590,27 +370,11 @@
   },
   {
    "service": "ambulance",
-   "name": "BMU Surgery OPD",
-   "lat": 23.738696,
-   "lng": 90.394141,
-   "units": 2,
-   "osmId": "node/13720465401"
-  },
-  {
-   "service": "ambulance",
    "name": "BNK Hospital Limited",
    "lat": 23.74352,
    "lng": 90.416076,
    "units": 2,
    "osmId": "node/12039836012"
-  },
-  {
-   "service": "ambulance",
-   "name": "BRAC Metarnity Centre(ব্রাক মেটারনিটি সেন্টার)",
-   "lat": 23.817344,
-   "lng": 90.37321,
-   "units": 2,
-   "osmId": "node/4331663674"
   },
   {
    "service": "ambulance",
@@ -622,91 +386,11 @@
   },
   {
    "service": "ambulance",
-   "name": "BSMMU Outdoor 1 (Medicine), Hospital, BSMMU, Shahbagh Rd, Dhaka",
-   "lat": 23.73874,
-   "lng": 90.393815,
-   "units": 2,
-   "osmId": "node/11828200183"
-  },
-  {
-   "service": "ambulance",
    "name": "Badda General Hospital",
    "lat": 23.784485,
    "lng": 90.425671,
    "units": 2,
    "osmId": "node/7312606213"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh ENT Hospital",
-   "lat": 23.755487,
-   "lng": 90.375996,
-   "units": 2,
-   "osmId": "node/6968431040"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh ENT Hospital",
-   "lat": 23.755542,
-   "lng": 90.376201,
-   "units": 2,
-   "osmId": "node/12009447140"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye Care Hospital",
-   "lat": 23.738963,
-   "lng": 90.374473,
-   "units": 2,
-   "osmId": "node/6771640277"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye Hospital",
-   "lat": 23.744582,
-   "lng": 90.41397,
-   "units": 2,
-   "osmId": "node/9811264415"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye Hospital",
-   "lat": 23.751745,
-   "lng": 90.36737,
-   "units": 2,
-   "osmId": "node/364419618"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye Hospital",
-   "lat": 23.801495,
-   "lng": 90.354408,
-   "units": 2,
-   "osmId": "node/9611393565"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye care and Faco Center",
-   "lat": 23.769122,
-   "lng": 90.358846,
-   "units": 2,
-   "osmId": "node/6900268944"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Eye trust Hospital",
-   "lat": 23.743786,
-   "lng": 90.360252,
-   "units": 2,
-   "osmId": "node/3320955408"
-  },
-  {
-   "service": "ambulance",
-   "name": "Bangladesh Humiopathik Porishod, Dhaka Jila",
-   "lat": 23.711037,
-   "lng": 90.424297,
-   "units": 2,
-   "osmId": "node/3741032771"
   },
   {
    "service": "ambulance",
@@ -790,27 +474,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Best One Hijama Center, Hospital, Samiullah Plaza, Sahid Faruq Sarak, Dhaka",
-   "lat": 23.710031,
-   "lng": 90.433215,
-   "units": 2,
-   "osmId": "node/11726754389"
-  },
-  {
-   "service": "ambulance",
    "name": "Better Life Hospital",
    "lat": 23.759044,
    "lng": 90.418317,
    "units": 2,
    "osmId": "node/14208122401"
-  },
-  {
-   "service": "ambulance",
-   "name": "Brac Maternity Centre(ব্র্যাক মেটার্নিটি সেন্টার)",
-   "lat": 23.827731,
-   "lng": 90.370098,
-   "units": 2,
-   "osmId": "node/4432181553"
   },
   {
    "service": "ambulance",
@@ -822,14 +490,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Bresba Medical Services LTD.",
-   "lat": 23.729952,
-   "lng": 90.334059,
-   "units": 2,
-   "osmId": "node/3307823182"
-  },
-  {
-   "service": "ambulance",
    "name": "Burn & Plastic Surgery Unit, Hospital, Secretariate Road, Dhaka Medical College Hospital, Dhaka",
    "lat": 23.724655,
    "lng": 90.39949,
@@ -838,35 +498,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Bushra Clinic, Hospital",
-   "lat": 23.799351,
-   "lng": 90.355491,
-   "units": 2,
-   "osmId": "node/13260947910"
-  },
-  {
-   "service": "ambulance",
    "name": "CIty Hospital",
    "lat": 23.753979,
    "lng": 90.365484,
    "units": 2,
    "osmId": "way/1240697230"
-  },
-  {
-   "service": "ambulance",
-   "name": "CPC",
-   "lat": 23.840309,
-   "lng": 90.357163,
-   "units": 2,
-   "osmId": "node/7049881463"
-  },
-  {
-   "service": "ambulance",
-   "name": "Cabin Block",
-   "lat": 23.739674,
-   "lng": 90.395369,
-   "units": 2,
-   "osmId": "node/3006177812"
   },
   {
    "service": "ambulance",
@@ -918,30 +554,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Chowdury Doctors Chamber(চৌধুরী ডক্টরস চেম্বার)",
-   "lat": 23.82318,
-   "lng": 90.364002,
-   "units": 2,
-   "osmId": "node/4432181559"
-  },
-  {
-   "service": "ambulance",
-   "name": "City Dental College & General Hospital",
-   "lat": 23.835513,
-   "lng": 90.418454,
-   "units": 2,
-   "osmId": "node/12079837859"
-  },
-  {
-   "service": "ambulance",
-   "name": "Combind Care",
-   "lat": 23.790749,
-   "lng": 90.387919,
-   "units": 2,
-   "osmId": "node/11949518560"
-  },
-  {
-   "service": "ambulance",
    "name": "Combined Care Hospital LTD, Hospital",
    "lat": 23.791156,
    "lng": 90.387635,
@@ -974,14 +586,6 @@
   },
   {
    "service": "ambulance",
-   "name": "D Block, BMU",
-   "lat": 23.739172,
-   "lng": 90.394678,
-   "units": 2,
-   "osmId": "node/13875153001"
-  },
-  {
-   "service": "ambulance",
    "name": "DPRC Hospital & Diagnostic Lab",
    "lat": 23.77459,
    "lng": 90.363835,
@@ -995,30 +599,6 @@
    "lng": 90.367225,
    "units": 2,
    "osmId": "node/11947042146"
-  },
-  {
-   "service": "ambulance",
-   "name": "Deen Mohd Eye Hospital & Research Centre",
-   "lat": 23.755438,
-   "lng": 90.376102,
-   "units": 2,
-   "osmId": "node/4839320530"
-  },
-  {
-   "service": "ambulance",
-   "name": "Delta Dygonestic & Health Service",
-   "lat": 23.702465,
-   "lng": 90.419431,
-   "units": 2,
-   "osmId": "node/3744967700"
-  },
-  {
-   "service": "ambulance",
-   "name": "Delta Health Care",
-   "lat": 23.816466,
-   "lng": 90.365776,
-   "units": 2,
-   "osmId": "node/11939966029"
   },
   {
    "service": "ambulance",
@@ -1046,30 +626,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Dhaka Central International Medical College & Hospital (Building 02)",
-   "lat": 23.773921,
-   "lng": 90.361797,
-   "units": 2,
-   "osmId": "node/13849726001"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dhaka Central International Nursing College & Institute",
-   "lat": 23.773664,
-   "lng": 90.362191,
-   "units": 2,
-   "osmId": "node/6900268973"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dhaka Dental College And Hospital, Government hospital",
-   "lat": 23.799053,
-   "lng": 90.387924,
-   "units": 2,
-   "osmId": "node/13266847797"
-  },
-  {
-   "service": "ambulance",
    "name": "Dhaka General Hospital",
    "lat": 23.767567,
    "lng": 90.367349,
@@ -1083,14 +639,6 @@
    "lng": 90.398045,
    "units": 2,
    "osmId": "way/1049690948"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dhaka Medical College Hospital, Government hospital, Secretariat Rd, Dhaka",
-   "lat": 23.726031,
-   "lng": 90.397656,
-   "units": 2,
-   "osmId": "node/11821823342"
   },
   {
    "service": "ambulance",
@@ -1134,43 +682,11 @@
   },
   {
    "service": "ambulance",
-   "name": "DigiLab",
-   "lat": 23.811607,
-   "lng": 90.367565,
-   "units": 2,
-   "osmId": "node/11949327413"
-  },
-  {
-   "service": "ambulance",
    "name": "Din Hospital, Zia Nagar Rd, Keraniganj",
    "lat": 23.700012,
    "lng": 90.397215,
    "units": 2,
    "osmId": "node/11671507266"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dr Ainul Islam Khan Chamber(ড আইনুল ইসলাম চেম্বার)",
-   "lat": 23.823019,
-   "lng": 90.368893,
-   "units": 2,
-   "osmId": "node/4407994596"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dr Nighat Rahman Chamber(ড নিঘাত রহমান)",
-   "lat": 23.822871,
-   "lng": 90.36893,
-   "units": 2,
-   "osmId": "node/4407994598"
-  },
-  {
-   "service": "ambulance",
-   "name": "Dr Sayeda Dil Afroz Chamber(ড সায়েদা দিল আফরোজ)",
-   "lat": 23.823088,
-   "lng": 90.368862,
-   "units": 2,
-   "osmId": "node/4407994599"
   },
   {
    "service": "ambulance",
@@ -1182,14 +698,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Dr. Priyanka Aziz Chamber(ডাঃ প্রিয়াংকা আজিজ চেম্বার)",
-   "lat": 23.815505,
-   "lng": 90.374005,
-   "units": 2,
-   "osmId": "node/4331663684"
-  },
-  {
-   "service": "ambulance",
    "name": "East West Medical College and Hospital",
    "lat": 23.894181,
    "lng": 90.376646,
@@ -1198,27 +706,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Ecb specialized Eye hospital",
-   "lat": 23.822045,
-   "lng": 90.393021,
-   "units": 2,
-   "osmId": "node/12387673202"
-  },
-  {
-   "service": "ambulance",
    "name": "Eden Multicare Hospital",
    "lat": 23.74719,
    "lng": 90.370439,
    "units": 2,
    "osmId": "node/3732862292"
-  },
-  {
-   "service": "ambulance",
-   "name": "English",
-   "lat": 23.827649,
-   "lng": 90.368032,
-   "units": 2,
-   "osmId": "node/4532130990"
   },
   {
    "service": "ambulance",
@@ -1238,35 +730,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Evercare Hospital Dhaka",
-   "lat": 23.810101,
-   "lng": 90.431674,
-   "units": 2,
-   "osmId": "way/974287986"
-  },
-  {
-   "service": "ambulance",
-   "name": "Eye hospital",
-   "lat": 23.816653,
-   "lng": 90.367458,
-   "units": 2,
-   "osmId": "node/3740064551"
-  },
-  {
-   "service": "ambulance",
    "name": "FSCD Burn Unite Hospital, Hospital",
    "lat": 23.808006,
    "lng": 90.367865,
    "units": 2,
    "osmId": "node/13266817855"
-  },
-  {
-   "service": "ambulance",
-   "name": "Family Dentist",
-   "lat": 23.743883,
-   "lng": 90.416035,
-   "units": 2,
-   "osmId": "node/4381975631"
   },
   {
    "service": "ambulance",
@@ -1286,27 +754,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Farazy Hospital Ltd",
-   "lat": 23.762555,
-   "lng": 90.436253,
-   "units": 2,
-   "osmId": "node/8860305337"
-  },
-  {
-   "service": "ambulance",
    "name": "Fatema Ma o Shishu General Hospital",
    "lat": 23.784961,
    "lng": 90.367368,
    "units": 2,
    "osmId": "node/11957626014"
-  },
-  {
-   "service": "ambulance",
-   "name": "Free Friday Clinic",
-   "lat": 23.730262,
-   "lng": 90.407265,
-   "units": 2,
-   "osmId": "node/3015256422"
   },
   {
    "service": "ambulance",
@@ -1318,27 +770,11 @@
   },
   {
    "service": "ambulance",
-   "name": "GUK EYE HOSPITAL",
-   "lat": 23.87369,
-   "lng": 90.388337,
-   "units": 2,
-   "osmId": "node/13798510101"
-  },
-  {
-   "service": "ambulance",
    "name": "General Medical Hospital",
    "lat": 23.738396,
    "lng": 90.38772,
    "units": 2,
    "osmId": "node/3559086357"
-  },
-  {
-   "service": "ambulance",
-   "name": "General Medical Hospital",
-   "lat": 23.738562,
-   "lng": 90.388014,
-   "units": 2,
-   "osmId": "node/11204043265"
   },
   {
    "service": "ambulance",
@@ -1358,22 +794,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Government Outdoor Dispensary (GOD)",
-   "lat": 23.819108,
-   "lng": 90.38053,
-   "units": 2,
-   "osmId": "node/3781657800"
-  },
-  {
-   "service": "ambulance",
-   "name": "Government Outdoor Dispensary mirpur 10 (GPD), Hospital",
-   "lat": 23.807561,
-   "lng": 90.370015,
-   "units": 2,
-   "osmId": "node/13266871699"
-  },
-  {
-   "service": "ambulance",
    "name": "Government Remeta Employee Hospital",
    "lat": 23.740653,
    "lng": 90.374251,
@@ -1390,75 +810,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Green Life Medical College Hospital",
-   "lat": 23.746141,
-   "lng": 90.385489,
-   "units": 2,
-   "osmId": "node/4533184589"
-  },
-  {
-   "service": "ambulance",
-   "name": "Green Life Medical College Hospital, Bir Uttam Shafiullah Sarak, Green Rd, Dhaka",
-   "lat": 23.746509,
-   "lng": 90.385887,
-   "units": 2,
-   "osmId": "node/11834742028"
-  },
-  {
-   "service": "ambulance",
    "name": "Green Specialized Hospital (Pvt. Ltd.)",
    "lat": 23.786942,
    "lng": 90.377478,
    "units": 2,
    "osmId": "node/11994731835"
-  },
-  {
-   "service": "ambulance",
-   "name": "Haji Shakhawat Anwara Eye Hospital, Private hospita",
-   "lat": 23.736439,
-   "lng": 90.408613,
-   "units": 2,
-   "osmId": "node/12002693645"
-  },
-  {
-   "service": "ambulance",
-   "name": "Harun Eye Foundation Hospital",
-   "lat": 23.74316,
-   "lng": 90.382717,
-   "units": 2,
-   "osmId": "way/299284344"
-  },
-  {
-   "service": "ambulance",
-   "name": "Health Building",
-   "lat": 23.779995,
-   "lng": 90.408907,
-   "units": 2,
-   "osmId": "way/440389886"
-  },
-  {
-   "service": "ambulance",
-   "name": "Health Care",
-   "lat": 23.719424,
-   "lng": 90.416514,
-   "units": 2,
-   "osmId": "node/4388870973"
-  },
-  {
-   "service": "ambulance",
-   "name": "Health Fair Bangladesh, Hospital",
-   "lat": 23.749346,
-   "lng": 90.408209,
-   "units": 2,
-   "osmId": "node/12033300797"
-  },
-  {
-   "service": "ambulance",
-   "name": "Hikmah Eye Hospital",
-   "lat": 23.748736,
-   "lng": 90.42236,
-   "units": 2,
-   "osmId": "node/6796983601"
   },
   {
    "service": "ambulance",
@@ -1470,99 +826,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Holy Family Red Crescent Medical College and Hospital",
-   "lat": 23.746598,
-   "lng": 90.402732,
-   "units": 2,
-   "osmId": "node/877863211"
-  },
-  {
-   "service": "ambulance",
-   "name": "Homeopathic Charitable Hospital, Hospital",
-   "lat": 23.799396,
-   "lng": 90.381977,
-   "units": 2,
-   "osmId": "node/13264860476"
-  },
-  {
-   "service": "ambulance",
-   "name": "IBN SINA TRUST (supply chain management)",
-   "lat": 23.745759,
-   "lng": 90.372694,
-   "units": 2,
-   "osmId": "node/14162005001"
-  },
-  {
-   "service": "ambulance",
-   "name": "IBN Sina (Building 6)",
-   "lat": 23.751684,
-   "lng": 90.367844,
-   "units": 2,
-   "osmId": "node/14252785346"
-  },
-  {
-   "service": "ambulance",
-   "name": "IBN Sina Diagonistic and Imaging Centre",
-   "lat": 23.745292,
-   "lng": 90.372398,
-   "units": 2,
-   "osmId": "way/262513599"
-  },
-  {
-   "service": "ambulance",
-   "name": "ICDDRB Tuberculosis Screening and Treatment Centre",
-   "lat": 23.757948,
-   "lng": 90.417344,
-   "units": 2,
-   "osmId": "node/6988106648"
-  },
-  {
-   "service": "ambulance",
-   "name": "ICDDRB, Kamalapur Field office",
-   "lat": 23.715549,
-   "lng": 90.431484,
-   "units": 2,
-   "osmId": "node/12057038789"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ibn Sina Diagnostic & Consultation Center, Building-1",
-   "lat": 23.783171,
-   "lng": 90.425715,
-   "units": 2,
-   "osmId": "node/4486444918"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ibn Sina Diagnostic Lab and Consultation Centre",
-   "lat": 23.710383,
-   "lng": 90.424748,
-   "units": 2,
-   "osmId": "node/8508787317"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ibn Sina Diagnostic and Consultation Center, Malibagh",
-   "lat": 23.751178,
-   "lng": 90.413265,
-   "units": 2,
-   "osmId": "node/14208132501"
-  },
-  {
-   "service": "ambulance",
    "name": "Ibn Sina Hospital",
    "lat": 23.751595,
    "lng": 90.368919,
    "units": 2,
    "osmId": "node/1787175313"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ibn Sina Hospital (head office)",
-   "lat": 23.745237,
-   "lng": 90.372377,
-   "units": 2,
-   "osmId": "node/5209803187"
   },
   {
    "service": "ambulance",
@@ -1579,14 +847,6 @@
    "lng": 90.398825,
    "units": 2,
    "osmId": "node/5252017826"
-  },
-  {
-   "service": "ambulance",
-   "name": "Institute of Nuclear Medicine",
-   "lat": 23.739122,
-   "lng": 90.394261,
-   "units": 2,
-   "osmId": "node/3006174850"
   },
   {
    "service": "ambulance",
@@ -1614,51 +874,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Islami Bank Hospital",
-   "lat": 23.81951,
-   "lng": 90.365486,
-   "units": 2,
-   "osmId": "node/4322832764"
-  },
-  {
-   "service": "ambulance",
-   "name": "Islami Bank Hospital Buding 5",
-   "lat": 23.739668,
-   "lng": 90.420587,
-   "units": 2,
-   "osmId": "node/4389406404"
-  },
-  {
-   "service": "ambulance",
    "name": "Islami Bank Hospital, Motijheel",
    "lat": 23.738,
    "lng": 90.422352,
    "units": 2,
    "osmId": "way/1085151494"
-  },
-  {
-   "service": "ambulance",
-   "name": "Islamia Mental Hospital, Hospital",
-   "lat": 23.772272,
-   "lng": 90.366762,
-   "units": 2,
-   "osmId": "node/12500524041"
-  },
-  {
-   "service": "ambulance",
-   "name": "Ispahani Islamia Eye Institute and Hospital",
-   "lat": 23.758461,
-   "lng": 90.385006,
-   "units": 2,
-   "osmId": "node/12056911932"
-  },
-  {
-   "service": "ambulance",
-   "name": "Jahan Ara Clinic",
-   "lat": 23.855442,
-   "lng": 90.403979,
-   "units": 2,
-   "osmId": "node/7449015061"
   },
   {
    "service": "ambulance",
@@ -1691,22 +911,6 @@
    "lng": 90.377035,
    "units": 2,
    "osmId": "node/4509927854"
-  },
-  {
-   "service": "ambulance",
-   "name": "Khandakar Chamber(খন্দকার চেম্বার)",
-   "lat": 23.827887,
-   "lng": 90.358837,
-   "units": 2,
-   "osmId": "node/4432181714"
-  },
-  {
-   "service": "ambulance",
-   "name": "Khidmah Eye Hospital",
-   "lat": 23.749082,
-   "lng": 90.420932,
-   "units": 2,
-   "osmId": "node/12045964910"
   },
   {
    "service": "ambulance",
@@ -1790,35 +994,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Laster Medical Center",
-   "lat": 23.738114,
-   "lng": 90.377028,
-   "units": 2,
-   "osmId": "node/14277555723"
-  },
-  {
-   "service": "ambulance",
    "name": "Life & Care Hospital",
    "lat": 23.730274,
    "lng": 90.357865,
    "units": 2,
    "osmId": "node/3314098942"
-  },
-  {
-   "service": "ambulance",
-   "name": "Life Care",
-   "lat": 23.780555,
-   "lng": 90.410109,
-   "units": 2,
-   "osmId": "node/2993160472"
-  },
-  {
-   "service": "ambulance",
-   "name": "Lions Eye Hospital",
-   "lat": 23.779481,
-   "lng": 90.379412,
-   "units": 2,
-   "osmId": "way/263804514"
   },
   {
    "service": "ambulance",
@@ -1854,35 +1034,11 @@
   },
   {
    "service": "ambulance",
-   "name": "MEDICINS SANS FRONTIERES",
-   "lat": 23.716214,
-   "lng": 90.367716,
-   "units": 2,
-   "osmId": "node/3529323293"
-  },
-  {
-   "service": "ambulance",
-   "name": "MONONIRAMOY Psychiatric Hospital, Hospital",
-   "lat": 23.778184,
-   "lng": 90.360214,
-   "units": 2,
-   "osmId": "node/12500514538"
-  },
-  {
-   "service": "ambulance",
    "name": "Ma o Shishu Hospital",
    "lat": 23.822694,
    "lng": 90.37618,
    "units": 2,
    "osmId": "node/13958012476"
-  },
-  {
-   "service": "ambulance",
-   "name": "Makkah Eye Hospital",
-   "lat": 23.856046,
-   "lng": 90.40309,
-   "units": 2,
-   "osmId": "node/7449003277"
   },
   {
    "service": "ambulance",
@@ -1894,83 +1050,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Malibag Dental Clinic, Hospital",
-   "lat": 23.743794,
-   "lng": 90.41362,
-   "units": 2,
-   "osmId": "node/12033292250"
-  },
-  {
-   "service": "ambulance",
-   "name": "Manobic Heath Center",
-   "lat": 23.715556,
-   "lng": 90.380821,
-   "units": 2,
-   "osmId": "node/3301113417"
-  },
-  {
-   "service": "ambulance",
-   "name": "Marie Stopes",
-   "lat": 23.717712,
-   "lng": 90.368018,
-   "units": 2,
-   "osmId": "node/3529312405"
-  },
-  {
-   "service": "ambulance",
-   "name": "Marie Stopes",
-   "lat": 23.743413,
-   "lng": 90.370197,
-   "units": 2,
-   "osmId": "way/326624837"
-  },
-  {
-   "service": "ambulance",
-   "name": "Maula Buksh Sardar Datobbo Chokkhu Haspatal",
-   "lat": 23.703524,
-   "lng": 90.415322,
-   "units": 2,
-   "osmId": "way/478317268"
-  },
-  {
-   "service": "ambulance",
-   "name": "Maula Buksh Sardar Datobbo Chokkhu Hospital",
-   "lat": 23.703428,
-   "lng": 90.415294,
-   "units": 2,
-   "osmId": "node/6053977478"
-  },
-  {
-   "service": "ambulance",
-   "name": "Mawla Dental Care",
-   "lat": 23.744613,
-   "lng": 90.371074,
-   "units": 2,
-   "osmId": "node/6771369985"
-  },
-  {
-   "service": "ambulance",
-   "name": "Md Khayrul Islam",
-   "lat": 23.701091,
-   "lng": 90.423067,
-   "units": 2,
-   "osmId": "way/323785711"
-  },
-  {
-   "service": "ambulance",
    "name": "Medi Bangla General Hospital, Hospital, New Road, Dhaka",
    "lat": 23.705668,
    "lng": 90.432328,
    "units": 2,
    "osmId": "node/11716297664"
-  },
-  {
-   "service": "ambulance",
-   "name": "Medicine and Dental OPD PG Hospital",
-   "lat": 23.738687,
-   "lng": 90.393641,
-   "units": 2,
-   "osmId": "node/13720464602"
   },
   {
    "service": "ambulance",
@@ -1990,43 +1074,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Medinova Medical Services",
-   "lat": 23.741533,
-   "lng": 90.374953,
-   "units": 2,
-   "osmId": "way/262527470"
-  },
-  {
-   "service": "ambulance",
    "name": "Meghna General Hospital, General hospital, Islampur Rd, Dhaka",
    "lat": 23.711379,
    "lng": 90.403842,
    "units": 2,
    "osmId": "node/11749914986"
-  },
-  {
-   "service": "ambulance",
-   "name": "Meherun Homeo Pharmacy",
-   "lat": 23.737073,
-   "lng": 90.386652,
-   "units": 2,
-   "osmId": "node/3671354272"
-  },
-  {
-   "service": "ambulance",
-   "name": "Memory Medical Centre",
-   "lat": 23.747747,
-   "lng": 90.399975,
-   "units": 2,
-   "osmId": "node/11951716571"
-  },
-  {
-   "service": "ambulance",
-   "name": "Meri Staps Health Center",
-   "lat": 23.714157,
-   "lng": 90.362535,
-   "units": 2,
-   "osmId": "node/3502993813"
   },
   {
    "service": "ambulance",
@@ -2046,14 +1098,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Mirpur Eye Hospital",
-   "lat": 23.809324,
-   "lng": 90.368197,
-   "units": 2,
-   "osmId": "node/8356460312"
-  },
-  {
-   "service": "ambulance",
    "name": "Mirpur general hospital",
    "lat": 23.820766,
    "lng": 90.367299,
@@ -2070,14 +1114,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Modern Physiotherapy",
-   "lat": 23.739498,
-   "lng": 90.381416,
-   "units": 2,
-   "osmId": "node/4361747694"
-  },
-  {
-   "service": "ambulance",
    "name": "Module General Hospital, Poribagh Rd Number 2, Dhaka",
    "lat": 23.741501,
    "lng": 90.39311,
@@ -2086,35 +1122,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Mohammadpur Infertility Care & Research Centre (ICRC)",
-   "lat": 23.762516,
-   "lng": 90.3654,
-   "units": 2,
-   "osmId": "node/4524681189"
-  },
-  {
-   "service": "ambulance",
-   "name": "Mohammadpur Swasthoseba Kendra",
-   "lat": 23.763252,
-   "lng": 90.361579,
-   "units": 2,
-   "osmId": "node/11978997959"
-  },
-  {
-   "service": "ambulance",
    "name": "Monira General Hospitl",
    "lat": 23.779282,
    "lng": 90.368214,
    "units": 2,
    "osmId": "node/11993425026"
-  },
-  {
-   "service": "ambulance",
-   "name": "Mononiramoy",
-   "lat": 23.768123,
-   "lng": 90.36688,
-   "units": 2,
-   "osmId": "node/6902633030"
   },
   {
    "service": "ambulance",
@@ -2150,91 +1162,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Mother Care Hospital (Pvt) Ltd.",
-   "lat": 23.756822,
-   "lng": 90.374576,
-   "units": 2,
-   "osmId": "way/1530967946"
-  },
-  {
-   "service": "ambulance",
-   "name": "Mugda Medical College & Hospital",
-   "lat": 23.732475,
-   "lng": 90.430027,
-   "units": 2,
-   "osmId": "node/12056985340"
-  },
-  {
-   "service": "ambulance",
    "name": "Mugda Medical College Hospital",
    "lat": 23.732513,
    "lng": 90.430052,
    "units": 2,
    "osmId": "way/1100986259"
-  },
-  {
-   "service": "ambulance",
-   "name": "Mukul Dental Clinic, Hospital, Green Square Road, Dhaka",
-   "lat": 23.742586,
-   "lng": 90.38448,
-   "units": 2,
-   "osmId": "node/11834727902"
-  },
-  {
-   "service": "ambulance",
-   "name": "NHN Gulshan Shasthoseba Kendra",
-   "lat": 23.790078,
-   "lng": 90.419736,
-   "units": 2,
-   "osmId": "node/10765482520"
-  },
-  {
-   "service": "ambulance",
-   "name": "Nagar Sastho Kendro",
-   "lat": 23.760754,
-   "lng": 90.363297,
-   "units": 2,
-   "osmId": "node/6908693915"
-  },
-  {
-   "service": "ambulance",
-   "name": "Nagor Health Care",
-   "lat": 23.75347,
-   "lng": 90.407842,
-   "units": 2,
-   "osmId": "way/326136440"
-  },
-  {
-   "service": "ambulance",
-   "name": "Nagor Health Care 2",
-   "lat": 23.751428,
-   "lng": 90.404796,
-   "units": 2,
-   "osmId": "node/4077212339"
-  },
-  {
-   "service": "ambulance",
-   "name": "Nari Maitree",
-   "lat": 23.751226,
-   "lng": 90.404859,
-   "units": 2,
-   "osmId": "node/4077212341"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Center For Prevention Of Rheumatic Heart Diseases",
-   "lat": 23.768362,
-   "lng": 90.370751,
-   "units": 2,
-   "osmId": "node/6900269015"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Center for Hearing and Speech for Children (SAHIC)",
-   "lat": 23.777347,
-   "lng": 90.399604,
-   "units": 2,
-   "osmId": "node/11939542170"
   },
   {
    "service": "ambulance",
@@ -2251,14 +1183,6 @@
    "lng": 90.353483,
    "units": 2,
    "osmId": "node/9579204110"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Heart Foundation, Heart Hospital",
-   "lat": 23.788515,
-   "lng": 90.353669,
-   "units": 2,
-   "osmId": "node/13258020399"
   },
   {
    "service": "ambulance",
@@ -2294,35 +1218,11 @@
   },
   {
    "service": "ambulance",
-   "name": "National Institute of Diseases of the Chest and Hospital",
-   "lat": 23.775779,
-   "lng": 90.409452,
-   "units": 2,
-   "osmId": "way/295582366"
-  },
-  {
-   "service": "ambulance",
    "name": "National Institute of Kidney Diseases & Urology",
    "lat": 23.771561,
    "lng": 90.368651,
    "units": 2,
    "osmId": "node/6900269009"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Institute of Laboratory Medicine & Referral Centre",
-   "lat": 23.777235,
-   "lng": 90.367803,
-   "units": 2,
-   "osmId": "node/9725597132"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Institute of Mental Health and Hospital",
-   "lat": 23.772305,
-   "lng": 90.368302,
-   "units": 2,
-   "osmId": "node/6900269010"
   },
   {
    "service": "ambulance",
@@ -2334,67 +1234,11 @@
   },
   {
    "service": "ambulance",
-   "name": "National Institute of Ophthalmology & Hospital (NIOH)",
-   "lat": 23.774664,
-   "lng": 90.369492,
-   "units": 2,
-   "osmId": "way/263804515"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Institute of Ophthalmology and Hospital",
-   "lat": 23.774589,
-   "lng": 90.36956,
-   "units": 2,
-   "osmId": "node/5033788421"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Institute of Traumatology & Orthopaedic Rehabilitation (NITOR)",
-   "lat": 23.773511,
-   "lng": 90.369589,
-   "units": 2,
-   "osmId": "node/3450283986"
-  },
-  {
-   "service": "ambulance",
    "name": "National Institute of Traumatology and Orthopaedic Rehabilitation",
    "lat": 23.77311,
    "lng": 90.370781,
    "units": 2,
    "osmId": "way/305109465"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Institute of Traumatology and Orthopaedic Rehabilitation",
-   "lat": 23.773159,
-   "lng": 90.369551,
-   "units": 2,
-   "osmId": "way/305117870"
-  },
-  {
-   "service": "ambulance",
-   "name": "National Veterinary Hospital, Bangabazar Chakkar, Dhaka",
-   "lat": 23.722726,
-   "lng": 90.405278,
-   "units": 2,
-   "osmId": "node/11801306198"
-  },
-  {
-   "service": "ambulance",
-   "name": "National medical Institute of Cardiovascular Diseases &Hospital",
-   "lat": 23.770477,
-   "lng": 90.369278,
-   "units": 2,
-   "osmId": "node/6900269011"
-  },
-  {
-   "service": "ambulance",
-   "name": "Naureen Medical Hall, Hospital",
-   "lat": 23.748883,
-   "lng": 90.417996,
-   "units": 2,
-   "osmId": "node/12045849168"
   },
   {
    "service": "ambulance",
@@ -2414,27 +1258,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Neuro ICU, IBN SINA HOSPITAL",
-   "lat": 23.751629,
-   "lng": 90.368341,
-   "units": 2,
-   "osmId": "node/12012260642"
-  },
-  {
-   "service": "ambulance",
    "name": "New Anamika Hospital And Diagnostic Centre",
    "lat": 23.740338,
    "lng": 90.433986,
    "units": 2,
    "osmId": "node/11739205620"
-  },
-  {
-   "service": "ambulance",
-   "name": "Newton maternity clinic, Hospital",
-   "lat": 23.799546,
-   "lng": 90.35257,
-   "units": 2,
-   "osmId": "node/13266859615"
   },
   {
    "service": "ambulance",
@@ -2454,14 +1282,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Nogor Shasto kendro",
-   "lat": 23.730796,
-   "lng": 90.367304,
-   "units": 2,
-   "osmId": "node/3391624665"
-  },
-  {
-   "service": "ambulance",
    "name": "Northern International Medical College & Hospital",
    "lat": 23.744163,
    "lng": 90.372042,
@@ -2475,14 +1295,6 @@
    "lng": 90.371155,
    "units": 2,
    "osmId": "way/323098339"
-  },
-  {
-   "service": "ambulance",
-   "name": "Novo Health Care",
-   "lat": 23.814642,
-   "lng": 90.366309,
-   "units": 2,
-   "osmId": "node/11949305051"
   },
   {
    "service": "ambulance",
@@ -2502,14 +1314,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Oreo DentalSergery",
-   "lat": 23.780205,
-   "lng": 90.4064,
-   "units": 2,
-   "osmId": "node/12057002487"
-  },
-  {
-   "service": "ambulance",
    "name": "PG Hospital Dhaka, Bus Stop, Shahbagh Rd, Dhaka",
    "lat": 23.739628,
    "lng": 90.395861,
@@ -2518,59 +1322,11 @@
   },
   {
    "service": "ambulance",
-   "name": "PG Nursing Department",
-   "lat": 23.742412,
-   "lng": 90.396081,
-   "units": 2,
-   "osmId": "way/297302859"
-  },
-  {
-   "service": "ambulance",
-   "name": "PG Outdoor",
-   "lat": 23.740596,
-   "lng": 90.395288,
-   "units": 2,
-   "osmId": "way/296797390"
-  },
-  {
-   "service": "ambulance",
-   "name": "PROFESSOR DR T.ISLAM SHAMIM EYE HOSPITAL, New Road, Dhaka",
-   "lat": 23.710055,
-   "lng": 90.425741,
-   "units": 2,
-   "osmId": "node/11775070385"
-  },
-  {
-   "service": "ambulance",
-   "name": "Padakhep",
-   "lat": 23.772223,
-   "lng": 90.354851,
-   "units": 2,
-   "osmId": "node/6900268919"
-  },
-  {
-   "service": "ambulance",
    "name": "Padma General Hospital",
    "lat": 23.74732,
    "lng": 90.392498,
    "units": 2,
    "osmId": "way/296578259"
-  },
-  {
-   "service": "ambulance",
-   "name": "Padma General Hospital, Sonargaon Road, Dhaka",
-   "lat": 23.747225,
-   "lng": 90.392475,
-   "units": 2,
-   "osmId": "node/11834684953"
-  },
-  {
-   "service": "ambulance",
-   "name": "Pan Pacific Hospital,Training & Research Institute Ltd",
-   "lat": 23.738443,
-   "lng": 90.422006,
-   "units": 2,
-   "osmId": "node/12041458864"
   },
   {
    "service": "ambulance",
@@ -2590,43 +1346,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Physical Medicine and Rehabilitation Ward",
-   "lat": 23.740364,
-   "lng": 90.395134,
-   "units": 2,
-   "osmId": "node/5298993126"
-  },
-  {
-   "service": "ambulance",
-   "name": "Physiotherapy Centre",
-   "lat": 23.817702,
-   "lng": 90.366379,
-   "units": 2,
-   "osmId": "node/4322833430"
-  },
-  {
-   "service": "ambulance",
    "name": "Platinum Hospital Limited, Panthapath, Dhaka",
    "lat": 23.750391,
    "lng": 90.388749,
    "units": 2,
    "osmId": "node/11834703012"
-  },
-  {
-   "service": "ambulance",
-   "name": "Popular",
-   "lat": 23.741014,
-   "lng": 90.412348,
-   "units": 2,
-   "osmId": "node/1936362153"
-  },
-  {
-   "service": "ambulance",
-   "name": "Popular Diagnostic Center Ltd Unit-2",
-   "lat": 23.809536,
-   "lng": 90.36812,
-   "units": 2,
-   "osmId": "node/4579879715"
   },
   {
    "service": "ambulance",
@@ -2638,35 +1362,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Popular Medical College, Road No. 2, Dhaka",
-   "lat": 23.738565,
-   "lng": 90.379751,
-   "units": 2,
-   "osmId": "node/11824640904"
-  },
-  {
-   "service": "ambulance",
-   "name": "Popular Medicine Corner (পপুলার মেডিসিন কর্নার)",
-   "lat": 23.826884,
-   "lng": 90.366279,
-   "units": 2,
-   "osmId": "node/4407994680"
-  },
-  {
-   "service": "ambulance",
    "name": "Porichorja Digital Hospital, Chowrasta, Chunkutia, Dhaka",
    "lat": 23.69599,
    "lng": 90.398888,
    "units": 2,
    "osmId": "node/11699729085"
-  },
-  {
-   "service": "ambulance",
-   "name": "Prime Bank Eye Hospitals",
-   "lat": 23.744251,
-   "lng": 90.372324,
-   "units": 2,
-   "osmId": "node/3732776471"
   },
   {
    "service": "ambulance",
@@ -2678,14 +1378,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Puspit Nursing Home",
-   "lat": 23.712402,
-   "lng": 90.372288,
-   "units": 2,
-   "osmId": "node/3473792183"
-  },
-  {
-   "service": "ambulance",
    "name": "RMC Hospital, Hospital",
    "lat": 23.869833,
    "lng": 90.399786,
@@ -2694,43 +1386,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Rabeya Maternity(রাবেয়া ম্যাটারনিটি)",
-   "lat": 23.826563,
-   "lng": 90.364801,
-   "units": 2,
-   "osmId": "node/4407994683"
-  },
-  {
-   "service": "ambulance",
-   "name": "Radda MCH-FP Centre (Mirpur-10), Hospital",
-   "lat": 23.807346,
-   "lng": 90.370032,
-   "units": 2,
-   "osmId": "node/13266865265"
-  },
-  {
-   "service": "ambulance",
-   "name": "Radiology And Imagine Department",
-   "lat": 23.740335,
-   "lng": 90.394907,
-   "units": 2,
-   "osmId": "node/5298993125"
-  },
-  {
-   "service": "ambulance",
    "name": "Railway General Hospital",
    "lat": 23.736401,
    "lng": 90.423588,
    "units": 2,
    "osmId": "node/6517499159"
-  },
-  {
-   "service": "ambulance",
-   "name": "Rainbow Heart Limited",
-   "lat": 23.750028,
-   "lng": 90.368696,
-   "units": 2,
-   "osmId": "node/12014800180"
   },
   {
    "service": "ambulance",
@@ -2763,14 +1423,6 @@
    "lng": 90.332647,
    "units": 2,
    "osmId": "node/13277413275"
-  },
-  {
-   "service": "ambulance",
-   "name": "Retina Glaucoma Center & Superspecialty Eye Hospital",
-   "lat": 23.751752,
-   "lng": 90.386153,
-   "units": 2,
-   "osmId": "node/12009432533"
   },
   {
    "service": "ambulance",
@@ -2822,27 +1474,11 @@
   },
   {
    "service": "ambulance",
-   "name": "SAHIC",
-   "lat": 23.777219,
-   "lng": 90.399445,
-   "units": 2,
-   "osmId": "way/337808705"
-  },
-  {
-   "service": "ambulance",
    "name": "SIBL Foundation Hospital, Fattah Plaza, Panthapath, Dhaka",
    "lat": 23.75068,
    "lng": 90.387201,
    "units": 2,
    "osmId": "node/11834701214"
-  },
-  {
-   "service": "ambulance",
-   "name": "SKN Health services, Hospital",
-   "lat": 23.737478,
-   "lng": 90.407569,
-   "units": 2,
-   "osmId": "node/12002696339"
   },
   {
    "service": "ambulance",
@@ -2886,43 +1522,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Sandhani Eye Hospital",
-   "lat": 23.734556,
-   "lng": 90.386457,
-   "units": 2,
-   "osmId": "node/11824655924"
-  },
-  {
-   "service": "ambulance",
    "name": "Saphena General Hospital",
    "lat": 23.748218,
    "lng": 90.412379,
    "units": 2,
    "osmId": "node/4381071794"
-  },
-  {
-   "service": "ambulance",
-   "name": "Saphena Womens Dental College & Hospital",
-   "lat": 23.748176,
-   "lng": 90.412378,
-   "units": 2,
-   "osmId": "node/4381094290"
-  },
-  {
-   "service": "ambulance",
-   "name": "Save on Healthcare",
-   "lat": 23.806758,
-   "lng": 90.371272,
-   "units": 2,
-   "osmId": "node/8406878312"
-  },
-  {
-   "service": "ambulance",
-   "name": "Sazzad's Amazing Dental",
-   "lat": 23.73687,
-   "lng": 90.410726,
-   "units": 2,
-   "osmId": "way/1562019222"
   },
   {
    "service": "ambulance",
@@ -2974,14 +1578,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Shamoly Eye Hospital",
-   "lat": 23.773638,
-   "lng": 90.362024,
-   "units": 2,
-   "osmId": "node/6900268976"
-  },
-  {
-   "service": "ambulance",
    "name": "Sheba Susrusha Hospital, Seba Hospital",
    "lat": 23.893427,
    "lng": 90.403276,
@@ -2995,22 +1591,6 @@
    "lng": 90.364796,
    "units": 2,
    "osmId": "node/13312837594"
-  },
-  {
-   "service": "ambulance",
-   "name": "Shishir Medical Hall(শিশির মেডিক্যাল হল)",
-   "lat": 23.822894,
-   "lng": 90.368929,
-   "units": 2,
-   "osmId": "node/4407994807"
-  },
-  {
-   "service": "ambulance",
-   "name": "Shishu Niramoy",
-   "lat": 23.822806,
-   "lng": 90.357626,
-   "units": 2,
-   "osmId": "node/4432181793"
   },
   {
    "service": "ambulance",
@@ -3030,27 +1610,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Sikder Medical Hall",
-   "lat": 23.750487,
-   "lng": 90.36823,
-   "units": 2,
-   "osmId": "node/14252785320"
-  },
-  {
-   "service": "ambulance",
    "name": "Sir Salimullah Medical College Mitford Hospital",
    "lat": 23.711226,
    "lng": 90.401099,
    "units": 2,
    "osmId": "way/1234793154"
-  },
-  {
-   "service": "ambulance",
-   "name": "Sir Salimullah Medical College Mitford Hospital, Government hospital, Mitford Rd, Dhaka",
-   "lat": 23.711217,
-   "lng": 90.401316,
-   "units": 2,
-   "osmId": "node/11765658450"
   },
   {
    "service": "ambulance",
@@ -3062,67 +1626,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Sopna Pharmacy",
-   "lat": 23.758214,
-   "lng": 90.366985,
-   "units": 2,
-   "osmId": "node/6902628635"
-  },
-  {
-   "service": "ambulance",
-   "name": "Sorkari Bohi:Bivagio Dispensary, Government hospital",
-   "lat": 23.788207,
-   "lng": 90.3471,
-   "units": 2,
-   "osmId": "node/13251980765"
-  },
-  {
-   "service": "ambulance",
    "name": "Square Hospital",
    "lat": 23.753028,
    "lng": 90.38171,
    "units": 2,
    "osmId": "node/12056943177"
-  },
-  {
-   "service": "ambulance",
-   "name": "Square Hospitals",
-   "lat": 23.753022,
-   "lng": 90.381634,
-   "units": 2,
-   "osmId": "way/263802748"
-  },
-  {
-   "service": "ambulance",
-   "name": "Square hospital Consultation and Diagnostic centre",
-   "lat": 23.791109,
-   "lng": 90.40156,
-   "units": 2,
-   "osmId": "node/11957790373"
-  },
-  {
-   "service": "ambulance",
-   "name": "Square hospital extension bldg",
-   "lat": 23.752314,
-   "lng": 90.381317,
-   "units": 2,
-   "osmId": "node/4678674890"
-  },
-  {
-   "service": "ambulance",
-   "name": "Sristy Madokasokti Punorbason Kendra",
-   "lat": 23.711578,
-   "lng": 90.449399,
-   "units": 2,
-   "osmId": "node/5636427978"
-  },
-  {
-   "service": "ambulance",
-   "name": "Suborna Phermacy",
-   "lat": 23.719759,
-   "lng": 90.41586,
-   "units": 2,
-   "osmId": "node/7433554576"
   },
   {
    "service": "ambulance",
@@ -3142,30 +1650,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Surya Hasi Vaccination Centre, Hospital",
-   "lat": 23.746738,
-   "lng": 90.409743,
-   "units": 2,
-   "osmId": "node/12039846875"
-  },
-  {
-   "service": "ambulance",
-   "name": "Swapna Pharmacy",
-   "lat": 23.758175,
-   "lng": 90.366977,
-   "units": 2,
-   "osmId": "node/5494022722"
-  },
-  {
-   "service": "ambulance",
-   "name": "T&T Colony Clinic, Government hospital",
-   "lat": 23.734889,
-   "lng": 90.419197,
-   "units": 2,
-   "osmId": "node/12031141752"
-  },
-  {
-   "service": "ambulance",
    "name": "TB Hospital",
    "lat": 23.773921,
    "lng": 90.409911,
@@ -3174,75 +1658,11 @@
   },
   {
    "service": "ambulance",
-   "name": "Tara Medical Centre",
-   "lat": 23.815186,
-   "lng": 90.371355,
-   "units": 2,
-   "osmId": "node/3810938213"
-  },
-  {
-   "service": "ambulance",
-   "name": "The Barakah General Hospital Limited,",
-   "lat": 23.740831,
-   "lng": 90.41926,
-   "units": 2,
-   "osmId": "node/12039837605"
-  },
-  {
-   "service": "ambulance",
-   "name": "The ENT And Head-Neck Cancer Hospital And Institute",
-   "lat": 23.776005,
-   "lng": 90.368693,
-   "units": 2,
-   "osmId": "node/6900268992"
-  },
-  {
-   "service": "ambulance",
    "name": "Tongi Gonosastho Hospital",
    "lat": 23.884355,
    "lng": 90.39648,
    "units": 2,
    "osmId": "node/12104110385"
-  },
-  {
-   "service": "ambulance",
-   "name": "Tooth Fairy",
-   "lat": 23.812894,
-   "lng": 90.430224,
-   "units": 2,
-   "osmId": "node/8435759426"
-  },
-  {
-   "service": "ambulance",
-   "name": "Transfusion Medicine Department",
-   "lat": 23.740351,
-   "lng": 90.395021,
-   "units": 2,
-   "osmId": "node/5299015622"
-  },
-  {
-   "service": "ambulance",
-   "name": "Transfusion Unit",
-   "lat": 23.740358,
-   "lng": 90.394958,
-   "units": 2,
-   "osmId": "node/5298993124"
-  },
-  {
-   "service": "ambulance",
-   "name": "Uk Physiotherapy and Rehabilitation Center",
-   "lat": 23.768986,
-   "lng": 90.356283,
-   "units": 2,
-   "osmId": "node/6900268939"
-  },
-  {
-   "service": "ambulance",
-   "name": "Unani and Ayrbedic medical college and hospital",
-   "lat": 23.804466,
-   "lng": 90.378054,
-   "units": 2,
-   "osmId": "way/367202089"
   },
   {
    "service": "ambulance",
@@ -3262,14 +1682,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Unique Pain & Paralysis Centre",
-   "lat": 23.818292,
-   "lng": 90.365779,
-   "units": 2,
-   "osmId": "node/8244931863"
-  },
-  {
-   "service": "ambulance",
    "name": "United Hospital",
    "lat": 23.804696,
    "lng": 90.415735,
@@ -3278,51 +1690,11 @@
   },
   {
    "service": "ambulance",
-   "name": "United Hospital Limited",
-   "lat": 23.804857,
-   "lng": 90.415584,
-   "units": 2,
-   "osmId": "node/12057002486"
-  },
-  {
-   "service": "ambulance",
    "name": "Universal Medical College Hospital",
    "lat": 23.776613,
    "lng": 90.395433,
    "units": 2,
    "osmId": "way/444013582"
-  },
-  {
-   "service": "ambulance",
-   "name": "Universal Medical College Hospital Ltd.",
-   "lat": 23.776203,
-   "lng": 90.395748,
-   "units": 2,
-   "osmId": "node/11936872273"
-  },
-  {
-   "service": "ambulance",
-   "name": "University Dental College and Hospital",
-   "lat": 23.747763,
-   "lng": 90.409127,
-   "units": 2,
-   "osmId": "node/3734280310"
-  },
-  {
-   "service": "ambulance",
-   "name": "Urban Health Center, Hospital",
-   "lat": 23.748573,
-   "lng": 90.417943,
-   "units": 2,
-   "osmId": "node/12045840463"
-  },
-  {
-   "service": "ambulance",
-   "name": "Urban Primary Health Care Center",
-   "lat": 23.745469,
-   "lng": 90.362537,
-   "units": 2,
-   "osmId": "node/3321172255"
   },
   {
    "service": "ambulance",
@@ -3358,14 +1730,6 @@
   },
   {
    "service": "ambulance",
-   "name": "Uttara Cresent",
-   "lat": 23.867307,
-   "lng": 90.396671,
-   "units": 2,
-   "osmId": "node/266885101"
-  },
-  {
-   "service": "ambulance",
    "name": "Uttara Cresent Hospital",
    "lat": 23.866862,
    "lng": 90.39551,
@@ -3387,30 +1751,6 @@
    "lng": 90.394055,
    "units": 2,
    "osmId": "node/12278513242"
-  },
-  {
-   "service": "ambulance",
-   "name": "Vard Eye Hospital",
-   "lat": 23.771355,
-   "lng": 90.354832,
-   "units": 2,
-   "osmId": "node/4976689771"
-  },
-  {
-   "service": "ambulance",
-   "name": "Vet-RX",
-   "lat": 23.738122,
-   "lng": 90.390827,
-   "units": 2,
-   "osmId": "node/11282273768"
-  },
-  {
-   "service": "ambulance",
-   "name": "Vision Eye Hospital",
-   "lat": 23.747125,
-   "lng": 90.385587,
-   "units": 2,
-   "osmId": "node/11067361245"
   },
   {
    "service": "ambulance",
@@ -3462,43 +1802,11 @@
   },
   {
    "service": "ambulance",
-   "name": "jaitiyo jolatonko protiroth o niyotnron kendro",
-   "lat": 23.775749,
-   "lng": 90.405784,
-   "units": 2,
-   "osmId": "node/12056962193"
-  },
-  {
-   "service": "ambulance",
-   "name": "radda",
-   "lat": 23.807559,
-   "lng": 90.369693,
-   "units": 2,
-   "osmId": "node/3734803537"
-  },
-  {
-   "service": "ambulance",
    "name": "shishu Hospital(শিশু হাসপাতাল)",
    "lat": 23.821239,
    "lng": 90.373025,
    "units": 2,
    "osmId": "node/4322833433"
-  },
-  {
-   "service": "ambulance",
-   "name": "জাতীয় মানসিক স্বাস্থ্য ইনস্টিটিউট এন্ড হসপিটাল",
-   "lat": 23.772359,
-   "lng": 90.368105,
-   "units": 2,
-   "osmId": "node/4515439399"
-  },
-  {
-   "service": "ambulance",
-   "name": "পপুলার ডায়াগনস্টিক সেন্টার",
-   "lat": 23.76899,
-   "lng": 90.368692,
-   "units": 2,
-   "osmId": "node/14150090401"
   },
   {
    "service": "ambulance",
@@ -3518,14 +1826,6 @@
   },
   {
    "service": "fire",
-   "name": "Bangladesh Fire Service and Civil Defence",
-   "lat": 23.756518,
-   "lng": 90.372327,
-   "units": 3,
-   "osmId": "way/450074515"
-  },
-  {
-   "service": "fire",
    "name": "Colombo Fire Station Head Office",
    "lat": 23.788517,
    "lng": 90.419798,
@@ -3534,27 +1834,11 @@
   },
   {
    "service": "fire",
-   "name": "Community Fire Response Team and Development Community",
-   "lat": 23.783387,
-   "lng": 90.411917,
-   "units": 3,
-   "osmId": "node/5622157049"
-  },
-  {
-   "service": "fire",
    "name": "Dhaka Inland Container Depot (ICD) Fire Station",
    "lat": 23.725423,
    "lng": 90.428561,
    "units": 3,
    "osmId": "node/12043386528"
-  },
-  {
-   "service": "fire",
-   "name": "Fire Fighting Instruments",
-   "lat": 23.829133,
-   "lng": 90.403042,
-   "units": 3,
-   "osmId": "node/4365328107"
   },
   {
    "service": "fire",
@@ -3579,14 +1863,6 @@
    "lng": 90.400623,
    "units": 3,
    "osmId": "node/4524600092"
-  },
-  {
-   "service": "fire",
-   "name": "Fire Service & Civil Defence Station",
-   "lat": 23.725081,
-   "lng": 90.37017,
-   "units": 3,
-   "osmId": "node/12025590730"
   },
   {
    "service": "fire",
@@ -3619,30 +1895,6 @@
    "lng": 90.398761,
    "units": 3,
    "osmId": "node/3486588504"
-  },
-  {
-   "service": "fire",
-   "name": "Fire station",
-   "lat": 23.758565,
-   "lng": 90.373365,
-   "units": 3,
-   "osmId": "way/456595481"
-  },
-  {
-   "service": "fire",
-   "name": "Fire station",
-   "lat": 23.758655,
-   "lng": 90.373546,
-   "units": 3,
-   "osmId": "way/456595482"
-  },
-  {
-   "service": "fire",
-   "name": "Fire station",
-   "lat": 23.852255,
-   "lng": 90.398539,
-   "units": 3,
-   "osmId": "way/490645040"
   },
   {
    "service": "fire",
@@ -3686,14 +1938,6 @@
   },
   {
    "service": "fire",
-   "name": "Mosque of Bangladesh Fire Service & Civil Defence Headquarter, Kazi Alauddin Rd, Dhaka",
-   "lat": 23.722122,
-   "lng": 90.405918,
-   "units": 3,
-   "osmId": "node/11801232248"
-  },
-  {
-   "service": "fire",
    "name": "Rescue Fire Fighting Stationq",
    "lat": 23.834235,
    "lng": 90.413716,
@@ -3707,14 +1951,6 @@
    "lng": 90.402237,
    "units": 3,
    "osmId": "way/1301592205"
-  },
-  {
-   "service": "police",
-   "name": "APBN Headquarter",
-   "lat": 23.857305,
-   "lng": 90.404499,
-   "units": 3,
-   "osmId": "node/7430248274"
   },
   {
    "service": "police",
@@ -3747,14 +1983,6 @@
    "lng": 90.330214,
    "units": 3,
    "osmId": "node/3919375213"
-  },
-  {
-   "service": "police",
-   "name": "Assistant Police Commissioner’s Office",
-   "lat": 23.767469,
-   "lng": 90.423116,
-   "units": 3,
-   "osmId": "way/635387170"
   },
   {
    "service": "police",
@@ -3798,27 +2026,11 @@
   },
   {
    "service": "police",
-   "name": "Bangladesh Police Officers Mess",
-   "lat": 23.744792,
-   "lng": 90.402279,
-   "units": 3,
-   "osmId": "node/11951698356"
-  },
-  {
-   "service": "police",
    "name": "CBT Police Fari",
    "lat": 23.740075,
    "lng": 90.369598,
    "units": 3,
    "osmId": "node/3302056984"
-  },
-  {
-   "service": "police",
-   "name": "CID Headquarters",
-   "lat": 23.743122,
-   "lng": 90.413792,
-   "units": 3,
-   "osmId": "node/12033313506"
   },
   {
    "service": "police",
@@ -3838,27 +2050,11 @@
   },
   {
    "service": "police",
-   "name": "Chalk Bazar Model Thana (AC & ADC Office)",
-   "lat": 23.717011,
-   "lng": 90.395826,
-   "units": 3,
-   "osmId": "node/5520407821"
-  },
-  {
-   "service": "police",
    "name": "Community police post (DMP)",
    "lat": 23.741303,
    "lng": 90.37024,
    "units": 3,
    "osmId": "node/3296935664"
-  },
-  {
-   "service": "police",
-   "name": "Deputy Police Commissioner",
-   "lat": 23.812822,
-   "lng": 90.368693,
-   "units": 3,
-   "osmId": "node/8421896019"
   },
   {
    "service": "police",
@@ -3875,14 +2071,6 @@
    "lng": 90.417311,
    "units": 3,
    "osmId": "node/12041472917"
-  },
-  {
-   "service": "police",
-   "name": "Dhaka Police Superintendent Bus Building",
-   "lat": 23.740294,
-   "lng": 90.405481,
-   "units": 3,
-   "osmId": "node/11953652641"
   },
   {
    "service": "police",
@@ -3907,14 +2095,6 @@
    "lng": 90.362185,
    "units": 3,
    "osmId": "node/5146833083"
-  },
-  {
-   "service": "police",
-   "name": "District Ansar VDP Office, Dhaka",
-   "lat": 23.720348,
-   "lng": 90.421904,
-   "units": 3,
-   "osmId": "way/1501260831"
   },
   {
    "service": "police",
@@ -4086,14 +2266,6 @@
   },
   {
    "service": "police",
-   "name": "Mohammadpur RAB Office",
-   "lat": 23.753219,
-   "lng": 90.365745,
-   "units": 3,
-   "osmId": "node/12022700215"
-  },
-  {
-   "service": "police",
    "name": "Motijheel Police Station",
    "lat": 23.730042,
    "lng": 90.417024,
@@ -4118,22 +2290,6 @@
   },
   {
    "service": "police",
-   "name": "National Security Intelligence Bangladesh",
-   "lat": 23.734943,
-   "lng": 90.40556,
-   "units": 3,
-   "osmId": "node/898381963"
-  },
-  {
-   "service": "police",
-   "name": "Naval Police Office",
-   "lat": 23.710281,
-   "lng": 90.389542,
-   "units": 3,
-   "osmId": "node/3323436985"
-  },
-  {
-   "service": "police",
    "name": "Nelkhet Police Station",
    "lat": 23.733155,
    "lng": 90.386926,
@@ -4147,30 +2303,6 @@
    "lng": 90.411349,
    "units": 3,
    "osmId": "node/3745704398"
-  },
-  {
-   "service": "police",
-   "name": "Office Of The Metropolitan Police Comissioner",
-   "lat": 23.743455,
-   "lng": 90.404928,
-   "units": 3,
-   "osmId": "node/898384162"
-  },
-  {
-   "service": "police",
-   "name": "Office of the Assistant Commissioner of Police (Darus Salam Zone).",
-   "lat": 23.792032,
-   "lng": 90.345,
-   "units": 3,
-   "osmId": "way/999211473"
-  },
-  {
-   "service": "police",
-   "name": "PBI Dhaka North Metro",
-   "lat": 23.782818,
-   "lng": 90.368664,
-   "units": 3,
-   "osmId": "node/11948456388"
   },
   {
    "service": "police",
@@ -4215,22 +2347,6 @@
   {
    "service": "police",
    "name": "Police Box",
-   "lat": 23.758657,
-   "lng": 90.383476,
-   "units": 3,
-   "osmId": "node/6900003022"
-  },
-  {
-   "service": "police",
-   "name": "Police Box",
-   "lat": 23.758907,
-   "lng": 90.383734,
-   "units": 3,
-   "osmId": "node/6901700558"
-  },
-  {
-   "service": "police",
-   "name": "Police Box",
    "lat": 23.764239,
    "lng": 90.388547,
    "units": 3,
@@ -4251,14 +2367,6 @@
    "lng": 90.388981,
    "units": 3,
    "osmId": "node/6905295060"
-  },
-  {
-   "service": "police",
-   "name": "Police Box",
-   "lat": 23.775041,
-   "lng": 90.390059,
-   "units": 3,
-   "osmId": "node/6905208621"
   },
   {
    "service": "police",
@@ -4310,22 +2418,6 @@
   },
   {
    "service": "police",
-   "name": "Police DC Office Gulshan",
-   "lat": 23.792799,
-   "lng": 90.409034,
-   "units": 3,
-   "osmId": "node/7847642785"
-  },
-  {
-   "service": "police",
-   "name": "Police station",
-   "lat": 23.706111,
-   "lng": 90.396816,
-   "units": 3,
-   "osmId": "node/5920690105"
-  },
-  {
-   "service": "police",
    "name": "Police station",
    "lat": 23.72034,
    "lng": 90.421971,
@@ -4335,26 +2427,10 @@
   {
    "service": "police",
    "name": "Police station",
-   "lat": 23.734669,
-   "lng": 90.365227,
-   "units": 3,
-   "osmId": "way/322930837"
-  },
-  {
-   "service": "police",
-   "name": "Police station",
    "lat": 23.764353,
    "lng": 90.387634,
    "units": 3,
    "osmId": "way/737485572"
-  },
-  {
-   "service": "police",
-   "name": "Police station",
-   "lat": 23.797444,
-   "lng": 90.424009,
-   "units": 3,
-   "osmId": "way/323600523"
   },
   {
    "service": "police",
@@ -4371,22 +2447,6 @@
    "lng": 90.367379,
    "units": 3,
    "osmId": "node/5552937721"
-  },
-  {
-   "service": "police",
-   "name": "Prosecution Branch",
-   "lat": 23.812794,
-   "lng": 90.368691,
-   "units": 3,
-   "osmId": "node/8413609905"
-  },
-  {
-   "service": "police",
-   "name": "Prosecution Branch, Mirpur Traffic",
-   "lat": 23.812651,
-   "lng": 90.368703,
-   "units": 3,
-   "osmId": "node/8317301269"
   },
   {
    "service": "police",
@@ -4430,14 +2490,6 @@
   },
   {
    "service": "police",
-   "name": "Railway Police Head Quarter",
-   "lat": 23.730939,
-   "lng": 90.425808,
-   "units": 3,
-   "osmId": "node/4406557997"
-  },
-  {
-   "service": "police",
    "name": "RajarBagh Police Line",
    "lat": 23.740627,
    "lng": 90.417367,
@@ -4451,14 +2503,6 @@
    "lng": 90.418235,
    "units": 3,
    "osmId": "node/12041436705"
-  },
-  {
-   "service": "police",
-   "name": "Ramna Model Police Station",
-   "lat": 23.745713,
-   "lng": 90.404659,
-   "units": 3,
-   "osmId": "node/12033292320"
   },
   {
    "service": "police",
@@ -4510,14 +2554,6 @@
   },
   {
    "service": "police",
-   "name": "Sabujbag Police Station",
-   "lat": 23.740566,
-   "lng": 90.428403,
-   "units": 3,
-   "osmId": "way/440848320"
-  },
-  {
-   "service": "police",
    "name": "Sargent Ahad Police Box",
    "lat": 23.723422,
    "lng": 90.412172,
@@ -4534,27 +2570,11 @@
   },
   {
    "service": "police",
-   "name": "Shafiqul Islam police, Carabinieri police",
-   "lat": 23.741578,
-   "lng": 90.417331,
-   "units": 3,
-   "osmId": "node/12041416156"
-  },
-  {
-   "service": "police",
    "name": "Shahbag Thana",
    "lat": 23.73678,
    "lng": 90.39618,
    "units": 3,
    "osmId": "way/296834563"
-  },
-  {
-   "service": "police",
-   "name": "Shahbagh Police Station",
-   "lat": 23.73715,
-   "lng": 90.396267,
-   "units": 3,
-   "osmId": "node/11953737301"
   },
   {
    "service": "police",
@@ -4659,14 +2679,6 @@
    "lng": 90.418843,
    "units": 3,
    "osmId": "node/3711617414"
-  },
-  {
-   "service": "police",
-   "name": "police staff area",
-   "lat": 23.802981,
-   "lng": 90.379825,
-   "units": 3,
-   "osmId": "way/367207878"
   },
   {
    "service": "police",

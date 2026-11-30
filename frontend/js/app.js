@@ -147,7 +147,20 @@ async function handleMapPointClick(lat, lng) {
 }
 
 function initMapClicks() {
-  map.on("click", (e) => handleMapPointClick(e.latlng.lat, e.latlng.lng));
+  // A click on the map while a popup is open only closes the popup (Leaflet closes it on
+  // "preclick", then still sends "click"). Remember that, so the click does not also place
+  // a Start point or an emergency incident.
+  let popupOpen = false;
+  let clickClosedPopup = false;
+  map.on("popupopen", () => { popupOpen = true; });
+  map.on("popupclose", () => { popupOpen = false; });
+  map.on("preclick", () => { clickClosedPopup = popupOpen; });
+
+  map.on("click", (e) => {
+    if (clickClosedPopup) { clickClosedPopup = false; return; }
+    if (e.originalEvent && e.originalEvent.detail > 1) return;   // 2nd click of a double-click = zoom
+    handleMapPointClick(e.latlng.lat, e.latlng.lng);
+  });
 
   // Right-click any road: open its incident card directly
   map.on("contextmenu", async (e) => {
@@ -226,7 +239,11 @@ function initControls() {
   // Main buttons
   btnRun.addEventListener("click", () => { soundClick(); runAlgorithm(false); });
   btnStep.addEventListener("click", () => { soundClick(); runAlgorithm(true); });
-  btnClear.addEventListener("click", () => { soundClick(); clearRoute(); });
+  btnClear.addEventListener("click", () => {
+    soundClick();
+    if (state.emergencyMode) document.getElementById("dp-clear").click();   // clears the incidents
+    else clearRoute();
+  });
 
   // Run buttons show the chosen algorithm, e.g. "▶ Run A*"
   const refreshRunLabels = () => {
