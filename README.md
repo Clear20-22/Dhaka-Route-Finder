@@ -164,12 +164,24 @@ your own on the map.
 
 Incident priority = weight × severity (1–3).
 
+The table is only the **default**. Under **Send to it** you tick which services the incident
+really needs and how many units of each (0–10): e.g. a medical emergency that also needs police,
+a fire with no police, or only an ambulance. The incident type and severity still set the priority.
+
 **Step 2 – how far is every station.** One Uniform Cost Search (Dijkstra) per incident and
 service, started **at the incident** and spreading outwards. It stops when the stations it has
-passed hold as many units as all incidents together need: a farther station can never be in the
-best plan. One search from the incident replaces one search from each of hundreds of stations
+passed hold as many **free** units as all open needs together: a farther station can never be in
+the best plan. One search from the incident replaces one search from each of hundreds of stations
 (roads are two-way, so the travel time is the same in both directions). Each service drives its
 own vehicle (fire truck, ambulance, police car), and jams, floods and blocked roads count.
+
+When the city has **fewer free units than the open needs**, every free unit will be sent, so each
+incident needs its distance to every free station. Two things keep that cheap:
+- a search never looks for more units than exist (and with no free unit at all, nothing is searched);
+- if there are fewer free station locations than incidents, the same UCS runs **from each free
+  station** until it has reached every incident (the incidents are its targets). The answer is the
+  same, with fewer searches. 24 fires needing 57 fire units when the city has 51: before
+  1,031,402 nodes / 1.4 s, now 281,213 nodes / 0.44 s, same plan.
 
 **Step 3 – who goes where** (an assignment problem, solved per service):
 
@@ -183,9 +195,19 @@ incidents compete for the same stations. `python3 scripts/dispatch_experiment.py
 cases of 4 fires within about 2 km: the optimal plan was better in 29 and equal in 11; when it was
 better, its total was 2.6% lower on average and at most 14% lower (greedy is never better).
 
-The map then shows the search wave from each incident, the route of every unit
-(red fire, green ambulance, blue police), and the units driving at speeds that follow their real
-arrival times. **✓ Resolve** ends an incident and frees its units; blocking a road re-plans.
+**Sent units are locked, and short incidents wait in a queue.** A new incident is first only a
+**plan** (dashed routes), and all planned incidents are planned together, so Greedy and Optimal can
+be compared. **🚨 Send units** sends all of them, and the **🚨 Send** button on a card sends only
+that incident (the others are planned again with the units still free). Sent units drive on solid
+routes at speeds that follow their real arrival times. From then on those units belong to their incident until **✓ Resolve**:
+a later incident only gets units that are still free, and a station cannot be removed or given
+fewer units than it has out. An incident that did not get every unit is **⏳ waiting**; whenever
+units become free (an incident is resolved, a station gets more units, a station is added, a
+blocked road opens) the next plan gives them to the waiting incidents, highest priority first,
+and they are sent at once. Blocking a road re-plans everything that is not sent yet.
+
+The map shows the search wave (from each incident, or from the free stations when units are
+short) and the routes in red (fire), green (ambulance) and blue (police).
 
 ---
 
@@ -197,6 +219,9 @@ arrival times. **✓ Resolve** ends an incident and frees its units; blocking a 
 4. **⏭ Step Mode** walks through the search one node at a time with g(n), h(n), f(n) (**▶ Auto** plays it).
 5. **🕸️ Road Graph** (⋯ menu) shows the graph's nodes and edges in the visible area (zoom 15+).
 6. **🚗 Drive** animates a vehicle along the found route.
+7. **🚨 Emergency Dispatch**: pick what happened, tick the services it needs (**Send to it**),
+   click the map (several times for several incidents), compare Greedy and Optimal, then
+   **🚨 Send units** (or **🚨 Send** on one card). **✓ Resolve** frees the units.
 
 ---
 
@@ -217,7 +242,7 @@ arrival times. **✓ Resolve** ends an incident and frees its units; blocking a 
 | POST | `/api/dispatch/stations/{id}/units` | change a station's number of units |
 | DELETE | `/api/dispatch/stations/{id}` | remove a station |
 | POST | `/api/dispatch/stations/reset` | back to the OpenStreetMap stations |
-| POST | `/api/dispatch/plan` | decide which units go to which active incidents |
+| POST | `/api/dispatch/plan` | decide which free units go to the open needs (optional `needs` per incident; `locked` units stay) |
 
 FastAPI answers requests in parallel threads, but there is one cost engine whose settings (vehicle,
 cost mode) change per request. Requests that use it therefore run one at a time (`ENGINE_LOCK` in

@@ -289,6 +289,8 @@
           <option value="optimal" selected>Optimal — min-cost flow over all incidents</option>
           <option value="greedy">Greedy — most urgent first, nearest units</option>
         </select>
+        <button id="dp-send" class="dp-send" disabled
+          title="Send the planned units. Sent units stay with their incident until it is resolved">🚨 Send units</button>
         <div id="dp-phase" class="dp-phase hidden"></div>
         <div id="dp-summary"></div>
       </div>

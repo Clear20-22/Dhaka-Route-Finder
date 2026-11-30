@@ -3,10 +3,18 @@
  * incidents (fire / medical / accident / robbery) by clicking, and the backend decides which
  * station sends how many units to which incident.
  *
- * What the map shows after every change:
- *   1. the search wave spreading from each incident until it has found enough stations,
- *   2. the route of every unit that is sent (red = fire, green = ambulance, blue = police),
- *   3. the units driving; their speed on screen follows their real arrival time.
+ * An incident's life:
+ *   planned  - just placed. The plan is a preview (dashed routes); all planned incidents are
+ *              planned together, so you can compare Greedy and Optimal.
+ *   sent     - "🚨 Send units" was pressed. Its units are LOCKED to it: a later incident never
+ *              takes them away. If some units were missing, it waits in the queue and gets the
+ *              next free unit automatically (when an incident is resolved, a station gets more
+ *              units, a station is added, or a blocked road opens again).
+ *   resolved - "✓ Resolve": it is removed and its units are free again.
+ *
+ * What the map shows: the search wave, the routes (red = fire, green = ambulance,
+ * blue = police; dashed = planned, solid = sent), and the sent units driving; their speed on
+ * screen follows their real arrival time.
  */
 import { state } from "./state.js";
 import { apiClient } from "./api_client.js";
@@ -16,9 +24,9 @@ import { esc, fmt, toPairs } from "./utils.js";
 import { setTroubleMode } from "./incidents.js";
 
 const SERVICE = {
-  fire: { icon: "🚒", color: "#ef4444", label: "Fire unit", place: "Fire station" },
-  ambulance: { icon: "🚑", color: "#10b981", label: "Ambulance", place: "Hospital", stationIcon: "🏥" },
-  police: { icon: "🚓", color: "#3b82f6", label: "Police unit", place: "Police station" }
+  fire: { icon: "🚒", color: "#ef4444", label: "Fire unit", needLabel: "Fire service", place: "Fire station" },
+  ambulance: { icon: "🚑", color: "#10b981", label: "Ambulance", needLabel: "Ambulance", place: "Hospital", stationIcon: "🏥" },
+  police: { icon: "🚓", color: "#3b82f6", label: "Police unit", needLabel: "Police", place: "Police station" }
 };
 const INCIDENT_ICON = { fire: "🔥", medical: "🩺", accident: "💥", crime: "🚨" };
 const SEVERITY_LABEL = { 1: "Low", 2: "Medium", 3: "High" };
@@ -31,19 +39,40 @@ const routeLayer = L.layerGroup();
 const incidentLayer = L.layerGroup();
 const unitLayer = L.layerGroup();
 
+const SCREEN_MS_PER_MIN = 400;   // a unit 5 min away takes 2 s on screen
+
 const d = {
   config: null,
   stations: [],
-  incidents: [],          // { id, lat, lng, type, severity } - what is sent to the backend
-  plan: null,             // last answer of /api/dispatch/plan
+  // { id, lat, lng, type, severity, sent, units: [unit] }
+  //   unit = { key, service, stationId, stationName, units, etaMin, distanceKm, route, arrived }
+  incidents: [],
+  plan: null,             // last answer of /api/dispatch/plan (only the open needs)
+  planning: false,        // a plan request is on its way
   type: "fire",
   severity: 2,
   strategy: "optimal",
+  needs: {},              // units per service the next incident asks for (starts as the rule table)
   addStationService: null,   // set while "Add station" waits for a map click
   nextId: 1,
+  nextUnit: 1,
   token: 0                // a new plan / animation cancels the running one
 };
+const moving = new Map();   // unit key -> its drive animation (keeps running across new plans)
 let onEnterMode = () => {};
+
+const planOf = (id) => d.plan && d.plan.incidents.find(p => p.id === id);
+
+// Units already sent (locked) and units in the current plan, per station
+function stationLoad() {
+  const busy = {}, planned = {};
+  d.incidents.forEach(inc => {
+    inc.units.forEach(u => { busy[u.stationId] = (busy[u.stationId] || 0) + u.units; });
+    const p = !inc.sent && planOf(inc.id);
+    if (p) p.assignments.forEach(a => { planned[a.stationId] = (planned[a.stationId] || 0) + a.units; });
+  });
+  return { busy, planned };
+}
 
 // ==========================================
 // STATIONS
@@ -59,7 +88,9 @@ function stationIcon(st, used) {
 
 function stationPopup(st) {
   const s = SERVICE[st.service];
-  const used = (d.plan && d.plan.stationUse[st.id]) || 0;
+  const load = stationLoad();
+  const busy = load.busy[st.id] || 0, planned = load.planned[st.id] || 0;
+  const usage = [busy ? `${busy} out at incidents` : "", planned ? `${planned} in the plan` : ""].filter(Boolean).join(" · ");
   const box = document.createElement("div");
   box.className = "st-popup";
   box.innerHTML = `
@@ -73,11 +104,16 @@ function stationPopup(st) {
         <button data-act="plus" title="One unit more">+</button>
       </span>
     </div>
-    ${used ? `<div class="st-popup-used">Sending ${used} of ${st.units} now</div>` : ""}
+    ${usage ? `<div class="st-popup-used">${usage}</div>` : ""}
     <button class="st-popup-remove" data-act="remove">Remove this station</button>`;
   box.addEventListener("click", async (e) => {
     const act = e.target.getAttribute("data-act");
     if (!act) return;
+    // Units that are out at an incident stay there: the station cannot lose them
+    if ((act === "remove" && busy > 0) || (act === "minus" && st.units - 1 < busy)) {
+      showToast(`${busy} unit${busy > 1 ? "s" : ""} from here ${busy > 1 ? "are" : "is"} out at incidents — resolve those first`, "warn");
+      return;
+    }
     try {
       if (act === "remove") {
         await apiClient.deleteStation(st.id);
@@ -107,12 +143,13 @@ function openStationPopup(st) {
 
 function drawStations() {
   stationLayer.clearLayers();
-  const use = (d.plan && d.plan.stationUse) || {};
+  const load = stationLoad();
   d.stations.forEach(st => {
-    const used = use[st.id] || 0;
+    const busy = load.busy[st.id] || 0, planned = load.planned[st.id] || 0;
+    const used = busy + planned;
     const m = L.marker([st.lat, st.lng], { icon: stationIcon(st, used), zIndexOffset: used ? 600 : 0 });
     m.bindTooltip(`<b>${esc(st.name)}</b><br>${st.units} ${SERVICE[st.service].label.toLowerCase()}${st.units === 1 ? "" : "s"}` +
-      (used ? ` · sending ${used}` : ""), { direction: "top", offset: [0, -8] });
+      (busy ? ` · ${busy} out` : "") + (planned ? ` · ${planned} planned` : ""), { direction: "top", offset: [0, -8] });
     m.on("click", (ev) => {
       L.DomEvent.stopPropagation(ev);
       openStationPopup(st);
@@ -140,23 +177,54 @@ function needsText(needs) {
   return Object.entries(needs).map(([svc, n]) => `${n} ${SERVICE[svc].icon}`).join("  ");
 }
 
-function selectedNeeds() {
-  const t = d.config && d.config.incidentTypes.find(x => x.key === d.type);
-  if (!t) return {};
+// The rule table's default: which services this kind of incident needs, and how many units
+function ruleNeeds(type, severity) {
+  const t = d.config && d.config.incidentTypes.find(x => x.key === type);
   const needs = {};
-  Object.entries(t.needs).forEach(([svc, bySeverity]) => {
-    if (bySeverity[d.severity - 1] > 0) needs[svc] = bySeverity[d.severity - 1];
-  });
+  if (t) {
+    Object.entries(t.needs).forEach(([svc, bySeverity]) => {
+      if (bySeverity[severity - 1] > 0) needs[svc] = bySeverity[severity - 1];
+    });
+  }
   return needs;
+}
+
+const sameNeeds = (a, b) => Object.keys(SERVICE).every(svc => (a[svc] || 0) === (b[svc] || 0));
+
+// "Send to it": tick the services the new incident needs and choose how many units of each
+function renderNeedsEditor() {
+  const el = document.getElementById("dp-needs");
+  if (!d.config) { el.innerHTML = ""; return; }
+  const max = d.config.maxUnitsPerNeed || 10;
+  const info = incidentInfo({ type: d.type, severity: d.severity });
+  const isDefault = sameNeeds(d.needs, ruleNeeds(d.type, d.severity));
+  const rows = Object.keys(SERVICE).map(svc => {
+    const n = d.needs[svc] || 0;
+    return `
+      <div class="dp-need${n ? " on" : ""}">
+        <label><input type="checkbox" data-need-toggle="${svc}" ${n ? "checked" : ""}> ${SERVICE[svc].icon} ${SERVICE[svc].needLabel}</label>
+        <span class="st-stepper">
+          <button data-need="${svc}" data-step="-1" title="One unit fewer" ${n ? "" : "disabled"}>−</button>
+          <strong>${n}</strong>
+          <button data-need="${svc}" data-step="1" title="One unit more" ${n >= max ? "disabled" : ""}>+</button>
+        </span>
+      </div>`;
+  }).join("");
+  el.innerHTML = `
+    <div class="dp-needs-head">
+      <span>Send to it</span>
+      ${isDefault
+        ? `<span class="dp-needs-note">default for ${esc(info.label)} (${SEVERITY_LABEL[d.severity]})</span>`
+        : `<button class="dp-link" data-need-reset title="Back to the rule table">↺ default for ${esc(info.label)}</button>`}
+    </div>
+    ${rows}
+    <div class="dp-needs-note">Priority ${info.priority} = weight × severity</div>`;
 }
 
 function refreshChooser() {
   document.querySelectorAll(".dp-type").forEach(b => b.classList.toggle("active", b.dataset.type === d.type));
   document.querySelectorAll(".dp-sev").forEach(b => b.classList.toggle("active", Number(b.dataset.sev) === d.severity));
-  const t = d.config && d.config.incidentTypes.find(x => x.key === d.type);
-  document.getElementById("dp-needs").innerHTML = t
-    ? `<b>${esc(t.label)}</b> (${SEVERITY_LABEL[d.severity]}) needs: ${needsText(selectedNeeds())} · priority ${t.weight * d.severity}`
-    : "";
+  renderNeedsEditor();
   const hint = document.getElementById("dp-hint");
   hint.textContent = d.addStationService
     ? `Click the map where the new ${SERVICE[d.addStationService].place.toLowerCase()} stands`
@@ -164,51 +232,202 @@ function refreshChooser() {
   hint.classList.toggle("dp-hint-station", !!d.addStationService);
 }
 
+// A new type or severity starts again from the rule table
+function chooseKind(type, severity) {
+  d.type = type;
+  d.severity = severity;
+  d.needs = ruleNeeds(type, severity);
+  refreshChooser();
+}
+
+function editNeeds(e) {
+  const max = (d.config && d.config.maxUnitsPerNeed) || 10;
+  const toggle = e.target.getAttribute("data-need-toggle");
+  const svc = e.target.getAttribute("data-need");
+  if (e.target.hasAttribute("data-need-reset")) {
+    d.needs = ruleNeeds(d.type, d.severity);
+  } else if (toggle) {
+    // Ticking a service starts from its default count (or 1 if this kind normally does not need it)
+    d.needs[toggle] = e.target.checked ? (ruleNeeds(d.type, d.severity)[toggle] || 1) : 0;
+  } else if (svc) {
+    d.needs[svc] = Math.max(0, Math.min(max, (d.needs[svc] || 0) + Number(e.target.getAttribute("data-step"))));
+  } else {
+    return;
+  }
+  renderNeedsEditor();
+}
+
+// Label, priority and needs of an incident (its own choice of services, else the rule table)
+function incidentInfo(inc) {
+  const t = d.config && d.config.incidentTypes.find(x => x.key === inc.type);
+  return {
+    label: t ? t.label : inc.type,
+    priority: t ? t.weight * inc.severity : "?",
+    needs: inc.needs || ruleNeeds(inc.type, inc.severity)
+  };
+}
+
+// The units of an incident: the ones already sent, and (while it is only planned) the planned ones
+function unitsOf(inc) {
+  const p = !inc.sent && planOf(inc.id);
+  return { sent: inc.units, planned: p ? p.assignments : [] };
+}
+
+function helpTimes(inc) {
+  const { sent, planned } = unitsOf(inc);
+  const etas = sent.concat(planned).map(u => u.etaMin);
+  return etas.length ? { first: Math.min(...etas), last: Math.max(...etas) } : null;
+}
+
+const countMissing = (p) => Object.values(p.missing).reduce((a, b) => a + b, 0);
+
+function waitingUnits() {
+  return d.incidents.reduce((n, inc) => {
+    const p = inc.sent && planOf(inc.id);
+    return n + (p ? countMissing(p) : 0);
+  }, 0);
+}
+
 function drawIncidents() {
   incidentLayer.clearLayers();
   d.incidents.forEach(inc => {
-    const planned = d.plan && d.plan.incidents.find(p => p.id === inc.id);
-    const at = planned ? [planned.lat, planned.lng] : [inc.lat, inc.lng];
+    const p = planOf(inc.id);
+    const at = p ? [p.lat, p.lng] : [inc.lat, inc.lng];
     const m = L.marker(at, {
       icon: L.divIcon({
-        html: `<div class="inc-marker inc-sev-${inc.severity}">${INCIDENT_ICON[inc.type]}</div>`,
+        html: `<div class="inc-marker inc-sev-${inc.severity}${inc.sent ? "" : " inc-planned"}">${INCIDENT_ICON[inc.type]}</div>`,
         className: "inc-wrap", iconSize: [36, 36], iconAnchor: [18, 18]
       }),
       zIndexOffset: 1200
     });
-    const label = planned ? planned.label : inc.type;
-    m.bindTooltip(`<b>${esc(label)}</b> · ${SEVERITY_LABEL[inc.severity]}` +
-      (planned && planned.firstArrivalMin != null ? `<br>First help in ${planned.firstArrivalMin.toFixed(1)} min` : ""),
+    const t = helpTimes(inc);
+    m.bindTooltip(`<b>${esc(incidentInfo(inc).label)}</b> · ${SEVERITY_LABEL[inc.severity]}${inc.sent ? "" : " · planned"}` +
+      (t ? `<br>First help in ${t.first.toFixed(1)} min` : ""),
       { direction: "top", offset: [0, -16] });
     incidentLayer.addLayer(m);
   });
 }
 
 function resolveIncident(id) {
-  d.incidents = d.incidents.filter(i => i.id !== id);
-  showToast("✓ Incident resolved — its units are free again", "ok");
-  replan({ waves: false });
+  const inc = d.incidents.find(i => i.id === id);
+  if (!inc) return;
+  inc.units.forEach(stopDrive);
+  d.incidents = d.incidents.filter(i => i !== inc);
+  showToast(inc.sent ? "✓ Incident resolved — its units are free again" : "Planned incident removed", "ok");
+  replan({ waves: false });   // waiting incidents can now get the freed units
+}
+
+// ==========================================
+// LOCKED UNITS AND THE WAITING QUEUE
+// ==========================================
+function addUnit(inc, a) {
+  inc.units.push({
+    key: `u${d.nextUnit++}`, service: a.service, stationId: a.stationId, stationName: a.stationName,
+    units: a.units, etaMin: a.etaMin, distanceKm: a.distanceKm, route: a.route, arrived: false
+  });
+}
+
+// What the backend gets: each incident with its chosen services and the units locked to it
+function requestIncidents() {
+  return d.incidents.map(i => ({
+    id: i.id, lat: i.lat, lng: i.lng, type: i.type, severity: i.severity, needs: i.needs,
+    locked: i.units.map(u => ({ stationId: u.stationId, units: u.units }))
+  }));
+}
+
+// The backend keeps a locked unit only while it still fits (its station may have been removed or
+// given fewer units). Whatever it dropped is an open need again and is planned once more.
+function keepLocked(plan) {
+  d.incidents.forEach(inc => {
+    const p = plan.incidents.find(x => x.id === inc.id);
+    if (!p) return;
+    const left = {};
+    p.locked.forEach(k => { left[k.stationId] = (left[k.stationId] || 0) + k.units; });
+    inc.units = inc.units.filter(u => {
+      const take = Math.min(u.units, left[u.stationId] || 0);
+      left[u.stationId] = (left[u.stationId] || 0) - take;
+      if (!take) { stopDrive(u); return false; }
+      u.units = take;
+      return true;
+    });
+  });
+}
+
+// Waiting queue: an incident that was already sent takes the new units of a plan at once
+function serveWaiting(plan) {
+  let n = 0;
+  d.incidents.forEach(inc => {
+    const p = inc.sent && plan.incidents.find(x => x.id === inc.id);
+    if (!p || !p.assignments.length) return;
+    p.assignments.forEach(a => { addUnit(inc, a); n += a.units; });
+    p.assignments = [];
+  });
+  return n;
+}
+
+// "🚨 Send units": every planned incident (or only `onlyId`) takes its planned units; from now on
+// they are locked. The incidents that stay planned are planned again with the units still free.
+function sendUnits(onlyId = null) {
+  if (d.planning || !d.plan) return;
+  let units = 0, count = 0;
+  d.incidents.forEach(inc => {
+    if (onlyId && inc.id !== onlyId) return;
+    const p = !inc.sent && planOf(inc.id);
+    if (!p) return;
+    inc.sent = true;
+    count++;
+    p.assignments.forEach(a => { addUnit(inc, a); units += a.units; });
+    p.assignments = [];
+  });
+  if (!count) return;
+  soundClick();
+  showToast(`🚨 ${units} unit${units === 1 ? "" : "s"} sent to ${count} incident${count === 1 ? "" : "s"} — ` +
+    `they stay there until it is resolved`, "ok");
+  startPendingDrives();
+  replan({ waves: false });   // the next plan only has what is still missing
+}
+
+function updateSendButton() {
+  const btn = document.getElementById("dp-send");
+  const n = d.incidents.filter(i => !i.sent).length;
+  btn.disabled = d.planning || !n;
+  document.querySelectorAll(".dp-send-one").forEach(b => { b.disabled = d.planning; });
+  btn.textContent = n ? `🚨 Send units to ${n} planned incident${n === 1 ? "" : "s"}` : "🚨 Send units";
 }
 
 // ==========================================
 // THE PLAN: ask the backend, then show it
 // ==========================================
+let showing = false;   // the search / route animation is on screen and owns the phase text
+
+function redraw() {
+  drawIncidents();
+  drawStations();
+  renderPanel();
+}
+
 async function replan({ waves = true } = {}) {
   const token = ++d.token;
-  [waveLayer, routeLayer, unitLayer].forEach(l => l.clearLayers());
+  showing = false;
+  waveLayer.clearLayers();
   if (!d.incidents.length) {
     d.plan = null;
-    drawIncidents();
-    drawStations();
-    renderPanel();
+    d.planning = false;
+    routeLayer.clearLayers();
+    redraw();
+    idlePhase();
     map.getContainer().classList.remove("search-focus");
     return;
   }
+  d.planning = true;
+  updateSendButton();
   let plan;
   try {
-    plan = await apiClient.dispatchPlan(d.incidents, d.strategy, waves);
+    plan = await apiClient.dispatchPlan(requestIncidents(), d.strategy, waves);
   } catch (err) {
     if (token === d.token) {
+      d.planning = false;
+      updateSendButton();
       showToast(`❌ ${err.message}`, "error");
       drawIncidents();   // still show where the incidents are; the next plan will include them
       setPhase(`⚠️ Could not plan: ${err.message}`);
@@ -216,29 +435,38 @@ async function replan({ waves = true } = {}) {
     return;
   }
   if (token !== d.token) return;
+  d.planning = false;
   d.plan = plan;
-  drawIncidents();
-  drawStations();
-  renderPanel();
+  keepLocked(plan);
+  const served = serveWaiting(plan);
+  if (served) showToast(`⏳ → 🚨 ${served} free unit${served === 1 ? "" : "s"} sent to waiting incidents`, "ok");
+  redraw();
   map.getContainer().classList.add("search-focus");
 
+  // Routes already on the map are drawn at once; new ones (planned, or just sent) grow from the station
+  const growing = drawRoutes(x => x.planned || (!x.u.arrived && !moving.has(x.u.key)));
+  showing = true;
   if (waves) await animateWaves(plan, token);
   if (token !== d.token) return;
-  await revealRoutes(plan, token);
+  startPendingDrives();
+  await revealRoutes(growing, token);
   if (token !== d.token) return;
-  await driveUnits(plan, token);
-  if (token !== d.token) return;
-  if (plan.totals.unitsMissing > 0) soundWarn(); else soundSuccess();
+  showing = false;
+  if (waves && plan.totals.unitsMissing > 0) soundWarn();
+  idlePhase();
 }
 
-// 1. The search: a wave from every incident, until it has found enough stations
+// 1. The search: a wave from every incident (or, when units are short, from every free station)
 function animateWaves(plan, token) {
   return new Promise(resolve => {
     const waveSets = plan.incidents
       .map((inc, i) => ({ lines: (inc.trace || []).map(t => toPairs(t[0])), color: WAVE_COLORS[i % WAVE_COLORS.length] }))
+      .concat((plan.stationTraces || []).map(st => ({ lines: st.trace.map(t => toPairs(t[0])), color: SERVICE[st.service].color })))
       .filter(w => w.lines.length);
     if (!waveSets.length) return resolve();
-    setPhase("🔎 Searching outwards from each incident for the nearest stations…");
+    setPhase(plan.stationTraces
+      ? "🔎 Fewer free units than needed: the search also starts from every free station…"
+      : "🔎 Searching outwards from each incident for the nearest free stations…");
     const durationMs = 1800;
     const t0 = performance.now();
     const drawn = waveSets.map(() => 0);
@@ -262,35 +490,49 @@ function animateWaves(plan, token) {
   });
 }
 
-function allAssignments(plan) {
-  const list = [];
-  plan.incidents.forEach(inc => inc.assignments.forEach(a => list.push({ inc, a })));
-  return list;
+// 2. The routes: solid = sent, dashed = planned
+function routeItems() {
+  const items = [];
+  d.incidents.forEach(inc => {
+    const { sent, planned } = unitsOf(inc);
+    sent.forEach(u => items.push({ inc, u, planned: false }));
+    planned.forEach(u => items.push({ inc, u, planned: true }));
+  });
+  return items.filter(x => x.u.route && x.u.route.length > 1);
 }
 
-// 2. The routes, drawn from each station towards its incident
-function revealRoutes(plan, token) {
-  return new Promise(resolve => {
-    routeLayer.clearLayers();
-    const items = allAssignments(plan).filter(x => x.a.route.length > 1).map(({ inc, a }) => {
-      const style = { lineCap: "round", lineJoin: "round" };
-      const casing = L.polyline([], { ...style, color: "#ffffff", weight: 8, opacity: 0.9, interactive: false });
-      const line = L.polyline([], { ...style, color: SERVICE[a.service].color, weight: 4.5, opacity: 1 });
-      line.bindTooltip(`${SERVICE[a.service].icon} <b>${esc(a.stationName)}</b>${a.units > 1 ? ` ×${a.units}` : ""}<br>` +
-        `→ ${esc(inc.label)} · ${a.etaMin.toFixed(1)} min · ${a.distanceKm} km`, { sticky: true });
-      routeLayer.addLayer(casing);
-      routeLayer.addLayer(line);
-      return { a, casing, line };
+function drawRoutes(grows) {
+  routeLayer.clearLayers();
+  const growing = [];
+  routeItems().forEach(x => {
+    const { inc, u, planned } = x;
+    const style = { lineCap: "round", lineJoin: "round" };
+    const casing = L.polyline([], { ...style, color: "#ffffff", weight: 8, opacity: planned ? 0.6 : 0.9, interactive: false });
+    const line = L.polyline([], {
+      ...style, color: SERVICE[u.service].color, weight: 4.5, opacity: planned ? 0.85 : 1, dashArray: planned ? "8 9" : null
     });
-    if (!items.length) return resolve();
-    setPhase("🛣️ Routes of the units that are sent");
+    line.bindTooltip(`${SERVICE[u.service].icon} <b>${esc(u.stationName)}</b>${u.units > 1 ? ` ×${u.units}` : ""}` +
+      `${planned ? " · planned" : ""}<br>→ ${esc(incidentInfo(inc).label)} · ${u.etaMin.toFixed(1)} min · ${u.distanceKm} km`,
+      { sticky: true });
+    routeLayer.addLayer(casing);
+    routeLayer.addLayer(line);
+    if (grows(x)) growing.push({ casing, line, route: u.route });
+    else { casing.setLatLngs(u.route); line.setLatLngs(u.route); }
+  });
+  return growing;
+}
+
+function revealRoutes(growing, token) {
+  return new Promise(resolve => {
+    if (!growing.length) return resolve();
+    setPhase("🛣️ Routes of the units");
     const durationMs = 900;
     const t0 = performance.now();
     const frame = (now) => {
       if (token !== d.token) return resolve();
       const p = Math.min(1, (now - t0) / durationMs);
-      items.forEach(({ a, casing, line }) => {
-        const part = a.route.slice(0, Math.max(2, Math.ceil(p * a.route.length)));
+      growing.forEach(({ casing, line, route }) => {
+        const part = route.slice(0, Math.max(2, Math.ceil(p * route.length)));
         casing.setLatLngs(part);
         line.setLatLngs(part);
       });
@@ -300,65 +542,74 @@ function revealRoutes(plan, token) {
   });
 }
 
-// 3. The units drive. Screen time is proportional to the real arrival time, so the order is real.
-function markArrived(inc, a) {
-  const row = panel.querySelector(`[data-row="${inc.id}|${a.service}|${a.stationId}"]`);
-  if (row) row.classList.add("arrived");
+// 3. The sent units drive. Screen time is proportional to the real arrival time, so the order is
+//    real. Each unit keeps driving when a new plan comes (new incidents do not stop it).
+let driving = false;
+
+function startDrive(u) {
+  const pts = u.route || [];
+  if (pts.length <= 1) { u.arrived = true; return; }   // the station stands at the incident
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  }
+  const marker = L.marker(pts[0], {
+    icon: L.divIcon({
+      html: `<div class="unit-marker unit-${u.service}">${SERVICE[u.service].icon}${u.units > 1 ? `<sup>×${u.units}</sup>` : ""}</div>`,
+      className: "unit-wrap", iconSize: [30, 30], iconAnchor: [15, 15]
+    }),
+    zIndexOffset: 2000, interactive: false
+  });
+  unitLayer.addLayer(marker);
+  const ms = Math.min(12000, Math.max(500, u.etaMin * SCREEN_MS_PER_MIN));
+  moving.set(u.key, { u, pts, cum, marker, t0: performance.now(), ms, seg: 0 });
+  if (!driving) { driving = true; requestAnimationFrame(driveFrame); }
 }
 
-function driveUnits(plan, token) {
-  return new Promise(resolve => {
-    unitLayer.clearLayers();
-    // A station on the incident's own road node has no route to drive: it is there already
-    allAssignments(plan).filter(x => x.a.route.length <= 1).forEach(({ inc, a }) => markArrived(inc, a));
-    const items = allAssignments(plan).filter(x => x.a.route.length > 1);
-    if (!items.length) { setPhase(""); return resolve(); }
-    const worst = Math.max(...items.map(x => x.a.etaMin), 0.1);
-    const totalMs = Math.min(9000, Math.max(3000, worst * 350));
-    setPhase("🚨 Units on the way — screen speed follows the real arrival times");
+function startPendingDrives() {
+  d.incidents.forEach(inc => inc.units.forEach(u => { if (!u.arrived && !moving.has(u.key)) startDrive(u); }));
+  renderPanel();
+  idlePhase();
+}
 
-    const units = items.map(({ inc, a }) => {
-      const pts = a.route;
-      const cum = [0];
-      for (let i = 1; i < pts.length; i++) {
-        cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-      }
-      const marker = L.marker(pts[0], {
-        icon: L.divIcon({
-          html: `<div class="unit-marker unit-${a.service}">${SERVICE[a.service].icon}${a.units > 1 ? `<sup>×${a.units}</sup>` : ""}</div>`,
-          className: "unit-wrap", iconSize: [30, 30], iconAnchor: [15, 15]
-        }),
-        zIndexOffset: 2000, interactive: false
-      });
-      unitLayer.addLayer(marker);
-      return { inc, a, pts, cum, marker, ms: (a.etaMin / worst) * totalMs, seg: 0, arrived: false };
-    });
+function stopDrive(u) {
+  const m = moving.get(u.key);
+  if (!m) return;
+  unitLayer.removeLayer(m.marker);
+  moving.delete(u.key);
+}
 
-    const t0 = performance.now();
-    const frame = (now) => {
-      if (token !== d.token) return resolve();
-      let moving = false;
-      units.forEach(u => {
-        if (u.arrived) return;
-        const p = Math.min(1, (now - t0) / Math.max(1, u.ms));
-        const dist = p * u.cum[u.cum.length - 1];
-        while (u.seg < u.cum.length - 2 && u.cum[u.seg + 1] < dist) u.seg++;
-        const len = u.cum[u.seg + 1] - u.cum[u.seg];
-        const f = len > 0 ? (dist - u.cum[u.seg]) / len : 1;
-        const a = u.pts[u.seg], b = u.pts[u.seg + 1];
-        u.marker.setLatLng([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]);
-        if (p >= 1) {
-          u.arrived = true;
-          unitLayer.removeLayer(u.marker);
-          markArrived(u.inc, u.a);
-        } else {
-          moving = true;
-        }
-      });
-      if (moving) requestAnimationFrame(frame); else { setPhase("✅ Every unit that was sent has arrived"); resolve(); }
-    };
-    requestAnimationFrame(frame);
+// Leaving the mode: every unit on its way is simply there
+function finishDrives() {
+  moving.forEach(m => unitLayer.removeLayer(m.marker));
+  moving.clear();
+  d.incidents.forEach(inc => inc.units.forEach(u => { u.arrived = true; }));
+}
+
+function driveFrame(now) {
+  let arrived = false;
+  moving.forEach((m, key) => {
+    const p = Math.max(0, Math.min(1, (now - m.t0) / m.ms));
+    const dist = p * m.cum[m.cum.length - 1];
+    while (m.seg < m.cum.length - 2 && m.cum[m.seg + 1] < dist) m.seg++;
+    const len = m.cum[m.seg + 1] - m.cum[m.seg];
+    const f = len > 0 ? (dist - m.cum[m.seg]) / len : 1;
+    const a = m.pts[m.seg], b = m.pts[m.seg + 1];
+    m.marker.setLatLng([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]);
+    if (p >= 1) {
+      m.u.arrived = true;
+      unitLayer.removeLayer(m.marker);
+      moving.delete(key);
+      arrived = true;
+    }
   });
+  if (arrived) renderPanel();
+  if (moving.size) {
+    requestAnimationFrame(driveFrame);
+  } else {
+    driving = false;
+    if (arrived) { soundSuccess(); idlePhase(); }
+  }
 }
 
 // ==========================================
@@ -370,25 +621,34 @@ function setPhase(text) {
   el.classList.toggle("hidden", !text);
 }
 
+// What is going on, when no animation is talking
+function idlePhase() {
+  if (showing) return;
+  const waiting = waitingUnits();
+  if (moving.size) setPhase("🚨 Units on the way — screen speed follows the real arrival times");
+  else if (d.incidents.some(i => !i.sent)) setPhase("📝 Dashed routes are only a plan — press 🚨 Send units to send them");
+  else if (waiting) setPhase(`⏳ ${waiting} unit${waiting === 1 ? "" : "s"} waiting — sent automatically as soon as one is free`);
+  else if (d.incidents.length) setPhase("✅ Every unit that was sent has arrived");
+  else setPhase("");
+}
+
 function totalsLine(t) {
   return `${t.weightedMin.toFixed(1)} · avg ${t.averageEtaMin.toFixed(1)} min` +
     (t.unitsMissing ? ` · ${t.unitsMissing} missing` : "");
 }
 
-function renderPanel() {
-  const summary = document.getElementById("dp-summary");
-  const list = document.getElementById("dp-incidents");
-  const plan = d.plan;
-  if (!plan) {
-    summary.innerHTML = "";
-    list.innerHTML = `<div class="dp-empty">No active incident. Choose what happened above and click the map.<br>` +
-      `Add two or three close together to see how the units are shared.</div>`;
-    setPhase("");
-    return;
-  }
-
-  const t = plan.totals;
+function compareBox(plan) {
   const opt = plan.comparison.optimal, gr = plan.comparison.greedy;
+  const short = Object.values(plan.searchedFrom || {}).includes("stations");
+  const meta = `Searched ${fmt(plan.nodesExpanded)} nodes in ${plan.computeMs} ms` +
+    (short ? " · units were short, so the search also started from the free stations" : "");
+  if (opt.unitsSent + opt.unitsMissing === 0) {
+    return `<div class="dp-compare"><div class="dp-meta">Nothing left to decide: every incident has all its units.</div></div>`;
+  }
+  if (opt.unitsSent === 0) {
+    return `<div class="dp-compare"><div class="dp-meta">No free unit can cover the open needs right now, ` +
+      `so they wait in the queue (highest priority first). ${meta}</div></div>`;
+  }
   let verdict;
   if (opt.missingPriority < gr.missingPriority - 1e-9) {
     verdict = `<span class="dp-better">Optimal covers more urgent needs than Greedy</span>`;
@@ -398,43 +658,86 @@ function renderPanel() {
   } else {
     verdict = `<span class="dp-same">Here both strategies give the same plan</span>`;
   }
-  summary.innerHTML = `
-    <div class="dp-kpis">
-      <div class="dp-kpi"><b>${t.unitsSent}</b><span>units sent</span></div>
-      <div class="dp-kpi"><b>${t.averageEtaMin.toFixed(1)}</b><span>avg min</span></div>
-      <div class="dp-kpi"><b>${t.worstEtaMin.toFixed(1)}</b><span>slowest min</span></div>
-      <div class="dp-kpi ${t.unitsMissing ? "dp-kpi-bad" : ""}"><b>${t.unitsMissing}</b><span>missing</span></div>
-    </div>
+  return `
     <div class="dp-compare">
-      <div class="dp-compare-head">Total of priority × arrival minutes (lower is better)</div>
+      <div class="dp-compare-head">Units decided now (sent units stay put) — priority × arrival minutes, lower is better</div>
       <div class="dp-compare-row ${plan.strategy === "optimal" ? "chosen" : ""}"><span>Optimal (min-cost flow)</span><b>${totalsLine(opt)}</b></div>
       <div class="dp-compare-row ${plan.strategy === "greedy" ? "chosen" : ""}"><span>Greedy (nearest first)</span><b>${totalsLine(gr)}</b></div>
       <div class="dp-verdict">${verdict}</div>
-      <div class="dp-meta">Searched ${fmt(plan.nodesExpanded)} nodes in ${plan.computeMs} ms</div>
+      <div class="dp-meta">${meta}</div>
     </div>`;
+}
 
-  list.innerHTML = plan.incidents.map(inc => {
-    const rows = inc.assignments.map(a => `
-      <div class="dp-unit" data-row="${esc(inc.id)}|${a.service}|${esc(a.stationId)}">
-        <span class="dp-dot" style="background:${SERVICE[a.service].color}"></span>
-        <span class="dp-unit-name">${SERVICE[a.service].icon} ${esc(a.stationName)}${a.units > 1 ? ` ×${a.units}` : ""}</span>
-        <span class="dp-unit-eta">${a.etaMin.toFixed(1)} min · ${a.distanceKm} km</span>
-      </div>`).join("");
-    const missing = Object.entries(inc.missing).map(([svc, n]) =>
-      `<div class="dp-missing">⚠ ${n} ${SERVICE[svc].label.toLowerCase()}${n > 1 ? "s" : ""} missing — no free unit can reach it</div>`).join("");
-    return `
-      <div class="dp-incident inc-border-${inc.severity}">
-        <div class="dp-incident-head">
-          <div>
-            <div class="dp-incident-title">${INCIDENT_ICON[inc.type]} ${esc(inc.label)} · ${SEVERITY_LABEL[inc.severity]}</div>
-            <div class="dp-incident-sub">${esc(inc.roadName)} · priority ${inc.priority} · needs ${needsText(inc.needs)}</div>
-          </div>
-          <button class="dp-resolve" data-resolve="${esc(inc.id)}" title="The incident is over: its units are free again">✓ Resolve</button>
-        </div>
-        ${rows}${missing}
-        ${inc.firstArrivalMin != null ? `<div class="dp-incident-foot">First help ${inc.firstArrivalMin.toFixed(1)} min · everyone there after ${inc.allArrivedMin.toFixed(1)} min</div>` : ""}
-      </div>`;
+function incidentCard(inc) {
+  const info = incidentInfo(inc);
+  const p = planOf(inc.id);
+  const { sent, planned } = unitsOf(inc);
+  const missing = p ? Object.entries(p.missing) : [];
+  let status;
+  if (!inc.sent) status = `<span class="dp-status dp-status-planned">📝 Planned</span>`;
+  else if (missing.length) status = `<span class="dp-status dp-status-waiting">⏳ Waiting</span>`;
+  else if (sent.some(u => !u.arrived)) status = `<span class="dp-status dp-status-moving">🚨 On the way</span>`;
+  else status = `<span class="dp-status dp-status-done">✅ On scene</span>`;
+
+  const row = (u, isPlanned) => `
+    <div class="dp-unit${u.arrived ? " arrived" : ""}${isPlanned ? " dp-unit-planned" : ""}">
+      <span class="dp-dot" style="background:${SERVICE[u.service].color}"></span>
+      <span class="dp-unit-name">${SERVICE[u.service].icon} ${esc(u.stationName)}${u.units > 1 ? ` ×${u.units}` : ""}</span>
+      <span class="dp-unit-eta">${u.etaMin.toFixed(1)} min · ${u.distanceKm} km</span>
+    </div>`;
+  const rows = sent.map(u => row(u, false)).join("") + planned.map(u => row(u, true)).join("");
+  const missingRows = missing.map(([svc, n]) => {
+    const what = `${n} ${SERVICE[svc].label.toLowerCase()}${n > 1 ? "s" : ""}`;
+    return inc.sent
+      ? `<div class="dp-missing dp-waiting">⏳ ${what} waiting — sent automatically when one is free</div>`
+      : `<div class="dp-missing">⚠ ${what} missing — no free unit can reach it now</div>`;
   }).join("");
+  const t = helpTimes(inc);
+  return `
+    <div class="dp-incident inc-border-${inc.severity}${inc.sent ? "" : " dp-incident-planned"}">
+      <div class="dp-incident-head">
+        <div>
+          <div class="dp-incident-title">${INCIDENT_ICON[inc.type]} ${esc(info.label)} · ${SEVERITY_LABEL[inc.severity]} ${status}</div>
+          <div class="dp-incident-sub">${esc(p ? p.roadName : "…")} · priority ${info.priority} · needs ${needsText(info.needs)}</div>
+        </div>
+        <div class="dp-card-actions">
+          ${inc.sent ? "" : `<button class="dp-send-one" data-send="${esc(inc.id)}" title="Send only this incident's units now"
+            ${d.planning ? "disabled" : ""}>🚨 Send</button>`}
+          <button class="dp-resolve" data-resolve="${esc(inc.id)}"
+            title="${inc.sent ? "The incident is over: its units are free again" : "Remove this planned incident"}">${inc.sent ? "✓ Resolve" : "✕ Remove"}</button>
+        </div>
+      </div>
+      ${rows}${missingRows}
+      ${t ? `<div class="dp-incident-foot">First help ${t.first.toFixed(1)} min · everyone there after ${t.last.toFixed(1)} min</div>` : ""}
+    </div>`;
+}
+
+function renderPanel() {
+  const summary = document.getElementById("dp-summary");
+  const list = document.getElementById("dp-incidents");
+  updateSendButton();
+  if (!d.incidents.length) {
+    summary.innerHTML = "";
+    list.innerHTML = `<div class="dp-empty">No active incident. Choose what happened above and click the map.<br>` +
+      `Place two or three close together, compare Greedy and Optimal, then press 🚨 Send units.</div>`;
+    return;
+  }
+  let out = 0, planned = 0, slowest = 0;
+  d.incidents.forEach(inc => {
+    const u = unitsOf(inc);
+    u.sent.forEach(x => { out += x.units; slowest = Math.max(slowest, x.etaMin); });
+    u.planned.forEach(x => { planned += x.units; slowest = Math.max(slowest, x.etaMin); });
+  });
+  const missing = d.plan ? d.plan.incidents.reduce((n, p) => n + countMissing(p), 0) : 0;
+  summary.innerHTML = `
+    <div class="dp-kpis">
+      <div class="dp-kpi"><b>${out}</b><span>units out</span></div>
+      <div class="dp-kpi"><b>${planned}</b><span>planned</span></div>
+      <div class="dp-kpi ${missing ? "dp-kpi-bad" : ""}"><b>${missing}</b><span>missing</span></div>
+      <div class="dp-kpi"><b>${slowest.toFixed(1)}</b><span>slowest min</span></div>
+    </div>
+    ${d.plan ? compareBox(d.plan) : ""}`;
+  list.innerHTML = d.incidents.map(incidentCard).join("");
 }
 
 // ==========================================
@@ -456,8 +759,16 @@ export async function handleDispatchClick(lat, lng) {
     replan({ waves: false });
     return;
   }
+  // The services ticked in "Send to it" (e.g. only an ambulance, or a robbery with a fire unit too)
+  const needs = {};
+  Object.entries(d.needs).forEach(([svc, n]) => { if (n > 0) needs[svc] = n; });
+  if (!Object.keys(needs).length) {
+    showToast("Tick at least one service to send (fire service, ambulance or police)", "warn");
+    soundWarn();
+    return;
+  }
   soundClick();
-  d.incidents.push({ id: `inc${d.nextId++}`, lat, lng, type: d.type, severity: d.severity });
+  d.incidents.push({ id: `inc${d.nextId++}`, lat, lng, type: d.type, severity: d.severity, needs, sent: false, units: [] });
   replan();
 }
 
@@ -478,7 +789,10 @@ function setMode(on) {
     if (d.incidents.length) replan({ waves: false });
   } else {
     d.token++;
-    [waveLayer, unitLayer].forEach(l => l.clearLayers());
+    d.planning = false;
+    showing = false;
+    finishDrives();
+    waveLayer.clearLayers();
     setPhase("");
     layers.forEach(l => map.removeLayer(l));
     map.closePopup();
@@ -493,14 +807,13 @@ export async function initDispatch({ onEnter } = {}) {
   document.getElementById("dp-close").addEventListener("click", () => setMode(false));
 
   document.querySelectorAll(".dp-type").forEach(b => b.addEventListener("click", () => {
-    d.type = b.dataset.type;
     d.addStationService = null;
-    refreshChooser();
+    chooseKind(b.dataset.type, d.severity);
   }));
-  document.querySelectorAll(".dp-sev").forEach(b => b.addEventListener("click", () => {
-    d.severity = Number(b.dataset.sev);
-    refreshChooser();
-  }));
+  document.querySelectorAll(".dp-sev").forEach(b => b.addEventListener("click", () => chooseKind(d.type, Number(b.dataset.sev))));
+  const needsEl = document.getElementById("dp-needs");
+  needsEl.addEventListener("click", (e) => { if (!e.target.hasAttribute("data-need-toggle")) editNeeds(e); });
+  needsEl.addEventListener("change", (e) => { if (e.target.hasAttribute("data-need-toggle")) editNeeds(e); });
   document.getElementById("dp-strategy").addEventListener("change", (e) => {
     d.strategy = e.target.value;
     replan({ waves: false });
@@ -508,13 +821,21 @@ export async function initDispatch({ onEnter } = {}) {
   document.getElementById("dp-incidents").addEventListener("click", (e) => {
     const id = e.target.getAttribute("data-resolve");
     if (id) resolveIncident(id);
+    const sendId = e.target.getAttribute("data-send");
+    if (sendId) sendUnits(sendId);
   });
+  document.getElementById("dp-send").addEventListener("click", () => sendUnits());
   document.getElementById("dp-clear").addEventListener("click", () => {
+    d.incidents.forEach(inc => inc.units.forEach(stopDrive));
     d.incidents = [];
     replan();
     showToast("All incidents cleared", "info");
   });
-  document.getElementById("dp-replay").addEventListener("click", () => replan());
+  // Replay: the search of the open needs again, and every sent unit's trip again (nothing is re-planned)
+  document.getElementById("dp-replay").addEventListener("click", () => {
+    d.incidents.forEach(inc => inc.units.forEach(u => { stopDrive(u); u.arrived = false; }));
+    replan();
+  });
   document.getElementById("dp-add-station").addEventListener("change", (e) => {
     d.addStationService = e.target.value || null;
     e.target.value = "";
@@ -546,7 +867,7 @@ export async function initDispatch({ onEnter } = {}) {
   } catch (err) {
     return;   // backend offline: app.js already tells the user
   }
-  refreshChooser();
+  chooseKind(d.type, d.severity);   // "Send to it" starts with the rule table's default
   renderPanel();
   await loadStations();
 }

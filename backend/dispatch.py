@@ -10,6 +10,7 @@ It works in three steps:
 
 1. WHAT IS NEEDED  - a rule table: incident type + severity -> units of each service.
    Example: a big fire needs 3 fire units, 2 ambulances and 2 police units.
+   The table is only the default: the user can choose which services to send, and how many.
 
 2. HOW FAR IS EVERY STATION  - one Uniform Cost Search (Dijkstra) per incident and service,
    started AT THE INCIDENT and spreading outwards over the road graph. It stops as soon as
@@ -17,12 +18,20 @@ It works in three steps:
    one from every station. Roads are two-way, so the travel time is the same in both directions.)
    Each service has its own vehicle (fire truck, ambulance, police car) with its own speed,
    and live road conditions (jams, floods, blocked roads) change the result.
+   When there are FEWER free units than open needs, every incident needs its distance to every
+   free station; if there are fewer free stations than incidents, the same UCS then runs from
+   each station instead (until it has reached every incident): same answer, fewer searches.
 
 3. WHO GOES WHERE  - an assignment problem, solved separately for each service:
      greedy  : incidents in priority order, each one takes its nearest free units.
      optimal : minimum-cost flow - the plan with the smallest total of
                (incident priority x arrival time) over all units. Never worse than greedy.
    If there are not enough units, the low-priority incidents are the ones left waiting.
+
+Units that were already SENT are locked: they stay with their incident until it is resolved.
+Every plan only decides about the needs that are still open (new incidents, and incidents that
+are waiting for units), using the units that are still free. So a new incident never takes a
+unit away from an older one; a waiting incident gets a unit as soon as one becomes free.
 """
 
 import heapq
@@ -63,9 +72,20 @@ UNMET_PENALTY_MIN = 10000.0
 MAX_TRACE_PER_INCIDENT = 4000
 
 
+MAX_UNITS_PER_NEED = 10    # the most units of one service a single incident can ask for
+
+
 def needs_of(incident_type: str, severity: int) -> Dict[str, int]:
     rule = INCIDENT_TYPES[incident_type]["needs"]
     return {svc: rule[svc][severity - 1] for svc in SERVICES if svc in rule and rule[svc][severity - 1] > 0}
+
+
+def needs_for(inc: Dict[str, Any]) -> Dict[str, int]:
+    """The services the user chose for this incident (e.g. only an ambulance), else the rule table."""
+    chosen = inc.get("needs")
+    if chosen is None:
+        return needs_of(inc["type"], inc["severity"])
+    return {svc: int(chosen[svc]) for svc in SERVICES if int(chosen.get(svc) or 0) > 0}
 
 
 def priority_of(incident_type: str, severity: int) -> int:
@@ -134,12 +154,13 @@ class StationRegistry:
 # ==========================================
 # STEP 2: UNIFORM COST SEARCH FROM THE INCIDENT TO THE STATIONS
 # ==========================================
-def search_stations(g: SearchGraph, cost_of, source, stations_at: Dict[Any, List[Dict[str, Any]]],
+def search_stations(g: SearchGraph, cost_of, source, stations_at: Dict[Any, List[Tuple[str, int]]],
                     units_wanted: int, rec: Optional[SearchRecorder] = None):
     """
-    Dijkstra / UCS from `source` (the incident). stations_at: road node -> stations standing there.
-    Stops once the stations it has passed hold at least `units_wanted` units: a farther station
-    can never be part of the best plan, because nearer units are enough for every incident.
+    Dijkstra / UCS from `source` (the incident).
+    stations_at: road node -> [(station id, free units)] for the stations standing there.
+    Stops once the stations it has passed hold at least `units_wanted` free units: a farther
+    station can never be part of the best plan, because nearer free units are enough.
 
     Returns (eta: station id -> minutes, parent links, number of expanded nodes).
     """
@@ -159,9 +180,9 @@ def search_stations(g: SearchGraph, cost_of, source, stations_at: Dict[Any, List
         if rec is not None:
             rec.visit(current, parent[current], value=d)
 
-        for station in stations_at.get(current, ()):
-            eta[station["id"]] = d
-            units_found += station["units"]
+        for station_id, free in stations_at.get(current, ()):
+            eta[station_id] = d
+            units_found += free
         if units_found >= units_wanted:
             break
 
@@ -319,6 +340,25 @@ def _totals(flows: Dict[str, List[Dict[int, int]]], problems: Dict[str, Dict[str
     }
 
 
+def _route_of(pr: Dict[str, Any], item: Dict[str, Any], i: int, station: Dict[str, Any]):
+    """(graph, road nodes, edges) from the station to incident i, in driving order."""
+    fs = pr["fromStations"]
+    if fs is None:   # searched from the incident: parent links lead from the station back to it
+        g, parent, node = item["g"], pr["parents"][i], station["node"]
+    else:            # searched from the station: parent links lead from the incident back to it
+        g, parent, node = fs["graph"], fs["parents"][station["node"]], fs["targets"][i]
+    nodes, edges = [node], []
+    link = parent.get(node)
+    while link is not None:
+        nodes.append(link[0])
+        edges.append(link[1])
+        link = parent.get(link[0])
+    if fs is not None:
+        nodes.reverse()
+        edges.reverse()
+    return g, nodes, edges
+
+
 def better_plan(a: Dict[str, Any], b: Dict[str, Any]) -> int:
     """-1 if totals a are better than b, 1 if worse, 0 if equal. Covering needs comes first."""
     ka = (a["missingPriority"], a["weightedMin"])
@@ -337,18 +377,21 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
                   incidents: List[Dict[str, Any]], strategy: str = "optimal",
                   with_trace: bool = True) -> Dict[str, Any]:
     """
-    incidents: [{id, lat, lng, type, severity(1..3)}]  - all incidents that are active right now.
-    Returns the chosen plan (who goes where, with routes and arrival times) and the totals of
-    BOTH strategies, so they can be compared.
+    incidents: [{id, lat, lng, type, severity(1..3), locked: [{stationId, units}]}] - every active
+        incident. `locked` = units already sent to it; they stay with it, and only the needs that
+        are still open are planned, with the units that are still free.
+    Returns the new assignments (with routes and arrival times), the locked units that were kept,
+    and the totals of BOTH strategies for the new assignments, so they can be compared.
     """
     t0 = time.perf_counter()
     strategy = strategy if strategy in ASSIGNERS else "optimal"
 
-    # ---- Step 1: what each incident needs ----
+    # ---- Step 1: what each incident needs, and what it already has ----
+    busy: Dict[str, int] = {}          # station id -> its units that are out at incidents
     prepared: List[Dict[str, Any]] = []
     for inc in incidents:
         snap = graph.snap(inc["lat"], inc["lng"])
-        needs = needs_of(inc["type"], inc["severity"])
+        needs = needs_for(inc)
         item = {
             "id": inc["id"], "type": inc["type"], "severity": inc["severity"],
             "label": INCIDENT_TYPES[inc["type"]]["label"],
@@ -363,34 +406,57 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
             item["roadName"] = graph.edges[snap["edgeId"]]["roadName"]
         else:
             item["lat"], item["lng"], item["roadName"] = inc["lat"], inc["lng"], "No road nearby"
+
+        # Units already sent stay locked. Keep only what still fits: the station may have been
+        # removed or given fewer units meanwhile; whatever does not fit is planned again.
+        kept: List[Dict[str, Any]] = []
+        have: Dict[str, int] = {}
+        for lock in (inc.get("locked") or []) if snap is not None else []:
+            station = registry.stations.get(lock.get("stationId"))
+            if station is None:
+                continue
+            svc = station["service"]
+            take = min(int(lock.get("units", 0)), needs.get(svc, 0) - have.get(svc, 0),
+                       station["units"] - busy.get(station["id"], 0))
+            if take > 0:
+                kept.append({"service": svc, "stationId": station["id"], "units": take})
+                have[svc] = have.get(svc, 0) + take
+                busy[station["id"]] = busy.get(station["id"], 0) + take
+        item["kept"] = kept
+        item["open"] = {svc: n - have.get(svc, 0) for svc, n in needs.items() if n > have.get(svc, 0)}
         prepared.append(item)
 
     saved_mode, saved_vehicle = cost_engine.cost_mode, cost_engine.vehicle_type
     problems: Dict[str, Dict[str, Any]] = {}
+    searched_from: Dict[str, str] = {}
+    station_traces: List[Dict[str, Any]] = []
     expanded_total = 0
     try:
         cost_engine.set_mode("fastest")
         for svc in SERVICES:
-            stations = [s for s in registry.stations.values() if s["service"] == svc and s["units"] > 0]
+            # Only free units can be planned
+            stations = [s for s in registry.stations.values()
+                        if s["service"] == svc and s["units"] - busy.get(s["id"], 0) > 0]
+            free = [s["units"] - busy.get(s["id"], 0) for s in stations]
             index_of = {s["id"]: k for k, s in enumerate(stations)}
-            stations_at: Dict[Any, List[Dict[str, Any]]] = {}
-            for s in stations:
-                stations_at.setdefault(s["node"], []).append(s)
-            demands = [item["needs"].get(svc, 0) if item["snap"] is not None else 0 for item in prepared]
-            units_wanted = sum(demands)
+            stations_at: Dict[Any, List[Tuple[str, int]]] = {}
+            for s, units in zip(stations, free):
+                stations_at.setdefault(s["node"], []).append((s["id"], units))
+            demands = [item["open"].get(svc, 0) if item["snap"] is not None else 0 for item in prepared]
+            # Enough free units for every open need - or, if the city has fewer, all of them.
+            # (Searching for more units than exist would comb the whole city for nothing.)
+            units_wanted = min(sum(demands), sum(free))
+            needing = [i for i, n in enumerate(demands) if n > 0]
             cost: List[Dict[int, float]] = [{} for _ in prepared]
             parents: List[Optional[Dict[Any, Any]]] = [None] * len(prepared)
+            from_stations: Optional[Dict[str, Any]] = None
 
-            # ---- Step 2: one search per incident, with this service's vehicle ----
+            # ---- Step 2: the searches, with this service's vehicle ----
             cost_engine.set_vehicle_type(VEHICLE_OF[svc])
-            edge_cost: Dict[str, float] = {}   # real roads cost the same for every incident
+            edge_cost: Dict[str, float] = {}   # real roads cost the same for every search
 
-            for i, item in enumerate(prepared):
-                if demands[i] == 0:
-                    continue
-                g = item["g"]
-
-                def cost_of(edge_id: str, g=g) -> float:
+            def make_cost_of(g):
+                def cost_of(edge_id: str) -> float:
                     c = edge_cost.get(edge_id)
                     if c is None:
                         edge = g.edge(edge_id)
@@ -398,21 +464,57 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
                         if not edge.get("isVirtual"):
                             edge_cost[edge_id] = c
                     return c
+                return cost_of
 
-                rec = SearchRecorder(max_trace=MAX_TRACE_PER_INCIDENT) if with_trace else None
-                eta, parent, expanded = search_stations(g, cost_of, item["source"], stations_at, units_wanted, rec)
-                expanded_total += expanded
-                cost[i] = {index_of[sid]: minutes for sid, minutes in eta.items()}
-                parents[i] = parent
-                # Animation: keep the widest of this incident's searches
-                if rec is not None and expanded > item.get("traceSize", 0):
-                    item["traceSize"] = expanded
-                    item["trace"] = trace_lines(g, rec)
-                    item["traceService"] = svc
+            if units_wanted == 0:
+                searched_from[svc] = "none"       # nothing open, or no free unit anywhere
+            elif units_wanted < sum(demands) and len(stations_at) < len(needing):
+                # FEWER FREE UNITS THAN OPEN NEEDS: every free unit will be sent somewhere, so every
+                # incident needs its distance to EVERY free station. Then fewer searches do the same
+                # job: one from each free station, until it has reached every incident.
+                # (The same UCS, with the incidents as its targets, one "unit" each.)
+                searched_from[svc] = "stations"
+                shared = SearchGraph(graph)
+                incidents_at: Dict[Any, List[Tuple[int, int]]] = {}
+                targets: Dict[int, Any] = {}
+                for i in needing:
+                    targets[i] = shared.attach(prepared[i]["snap"], f"inc{i}", "Incident")
+                    incidents_at.setdefault(targets[i], []).append((i, 1))
+                cost_of = make_cost_of(shared)
+                parent_by_node: Dict[Any, Dict[Any, Any]] = {}
+                for node, here in stations_at.items():
+                    rec = SearchRecorder(max_trace=MAX_TRACE_PER_INCIDENT) if with_trace else None
+                    eta, parent, expanded = search_stations(shared, cost_of, node, incidents_at, len(needing), rec)
+                    expanded_total += expanded
+                    parent_by_node[node] = parent
+                    for i, minutes in eta.items():
+                        for station_id, _ in here:
+                            cost[i][index_of[station_id]] = minutes
+                    if rec is not None:
+                        station_traces.append({"service": svc, "trace": trace_lines(shared, rec)})
+                from_stations = {"graph": shared, "parents": parent_by_node, "targets": targets}
+            else:
+                # Normal case: one search per incident, until it has passed enough free units
+                searched_from[svc] = "incidents"
+                for i in needing:
+                    item = prepared[i]
+                    g = item["g"]
+                    rec = SearchRecorder(max_trace=MAX_TRACE_PER_INCIDENT) if with_trace else None
+                    eta, parent, expanded = search_stations(g, make_cost_of(g), item["source"], stations_at,
+                                                            units_wanted, rec)
+                    expanded_total += expanded
+                    cost[i] = {index_of[sid]: minutes for sid, minutes in eta.items()}
+                    parents[i] = parent
+                    # Animation: keep the widest of this incident's searches
+                    if rec is not None and expanded > item.get("traceSize", 0):
+                        item["traceSize"] = expanded
+                        item["trace"] = trace_lines(g, rec)
+                        item["traceService"] = svc
 
             problems[svc] = {
-                "stations": stations, "caps": [s["units"] for s in stations], "demands": demands,
-                "weights": [float(item["priority"]) for item in prepared], "cost": cost, "parents": parents,
+                "stations": stations, "caps": free, "demands": demands,
+                "weights": [float(item["priority"]) for item in prepared], "cost": cost,
+                "parents": parents, "fromStations": from_stations,
             }
     finally:
         cost_engine.cost_mode, cost_engine.vehicle_type = saved_mode, saved_vehicle
@@ -434,21 +536,14 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         assignments: List[Dict[str, Any]] = []
         missing: Dict[str, int] = {}
         for svc in SERVICES:
-            need = item["needs"].get(svc, 0)
+            need = item["open"].get(svc, 0)
             if need == 0:
                 continue
             pr = problems[svc]
             got = 0
             for s, units in chosen[svc][i].items():
                 station = pr["stations"][s]
-                # Parent links lead from the station back to the incident = the driving direction reversed
-                nodes, edges = [station["node"]], []
-                link = pr["parents"][i].get(station["node"])
-                while link is not None:
-                    nodes.append(link[0])
-                    edges.append(link[1])
-                    link = pr["parents"][i].get(link[0])
-                g = item["g"]
+                g, nodes, edges = _route_of(pr, item, i, station)
                 assignments.append({
                     "service": svc,
                     "stationId": station["id"],
@@ -466,21 +561,26 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         out = {
             "id": item["id"], "type": item["type"], "label": item["label"], "severity": item["severity"],
             "priority": item["priority"], "lat": item["lat"], "lng": item["lng"], "roadName": item["roadName"],
-            "needs": item["needs"], "assignments": assignments, "missing": missing,
-            "firstArrivalMin": assignments[0]["etaMin"] if assignments else None,
-            "allArrivedMin": assignments[-1]["etaMin"] if assignments else None,
+            "needs": item["needs"],
+            "locked": item["kept"],          # units sent earlier that stay with this incident
+            "assignments": assignments,      # new units this plan sends
+            "missing": missing,              # open needs that no free unit can cover now
         }
         if with_trace and item.get("trace"):
             out["trace"] = item["trace"]
             out["traceService"] = item["traceService"]
         out_incidents.append(out)
 
-    return {
+    answer = {
         "strategy": strategy,
         "incidents": out_incidents,
         "totals": totals[strategy],
         "comparison": totals,
-        "stationUse": station_use,
+        "stationUse": station_use,           # units each station sends in this plan
+        "searchedFrom": searched_from,       # per service: "incidents", "stations" or "none"
         "nodesExpanded": expanded_total,
         "computeMs": round((time.perf_counter() - t0) * 1000.0, 1),
     }
+    if with_trace and station_traces:
+        answer["stationTraces"] = station_traces
+    return answer

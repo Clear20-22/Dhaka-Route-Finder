@@ -23,7 +23,7 @@ from backend.cost_engine import CostEngine
 from backend.algorithms import RoutingAlgorithms
 from backend.route_geometry import build_search_graph, build_route_coordinates, turn_by_turn, endpoint_blocked
 from backend.dispatch import (StationRegistry, plan_dispatch, INCIDENT_TYPES, SERVICES, SERVICE_LABELS,
-                              DEFAULT_UNITS)
+                              DEFAULT_UNITS, MAX_UNITS_PER_NEED)
 
 # 1. Load graph & cost engine (once, at start-up)
 graph = ROAD_GRAPH
@@ -120,12 +120,19 @@ class EdgeUpdateRequest(BaseModel):
     bothDirections: Optional[bool] = True   # divided road: also the other one-way carriageway
 
 
+class LockedUnits(BaseModel):
+    stationId: str
+    units: int = Field(..., ge=1, le=20)
+
+
 class IncidentIn(BaseModel):
     id: str
     lat: float
     lng: float
     type: str                                   # fire / medical / accident / crime
     severity: int = Field(2, ge=1, le=3)        # 1 low, 2 medium, 3 high
+    needs: Optional[Dict[str, int]] = None      # units per service the user chose (default: rule table)
+    locked: List[LockedUnits] = []              # units already sent to it: they stay with it
 
 
 class DispatchRequest(BaseModel):
@@ -296,6 +303,7 @@ def dispatch_config():
         "services": [{"key": s, "label": SERVICE_LABELS[s], "defaultUnits": DEFAULT_UNITS[s]} for s in SERVICES],
         "incidentTypes": [{"key": k, "label": v["label"], "weight": v["weight"], "needs": v["needs"]}
                           for k, v in INCIDENT_TYPES.items()],
+        "maxUnitsPerNeed": MAX_UNITS_PER_NEED,
         "source": stations.meta.get("source"),
     }
 
@@ -353,6 +361,13 @@ def dispatch_plan(req: DispatchRequest):
     for inc in req.incidents:
         if inc.type not in INCIDENT_TYPES:
             raise HTTPException(status_code=400, detail=f"Unknown incident type: {inc.type}")
+        if inc.needs is not None:
+            for svc, n in inc.needs.items():
+                if svc not in SERVICES or not 0 <= n <= MAX_UNITS_PER_NEED:
+                    raise HTTPException(status_code=400, detail=f"Needs: {svc} must be one of {', '.join(SERVICES)} "
+                                                                f"with 0 to {MAX_UNITS_PER_NEED} units")
+            if not any(inc.needs.values()):
+                raise HTTPException(status_code=400, detail="An incident needs at least one unit")
     return plan_dispatch(graph, cost_engine, stations, [i.model_dump() for i in req.incidents],
                          req.strategy or "optimal", bool(req.trace))
 
