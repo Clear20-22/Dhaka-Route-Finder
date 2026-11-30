@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   
   <!-- Custom Modern Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=3.1.0">
+  <link rel="stylesheet" href="css/styles.css?v=3.3.0">
 </head>
 <body>
 
@@ -142,7 +142,7 @@
   </header>
 
   <!-- ==========================================
-       SUB-BAR: QUICK SCENARIOS & INTERACTION GUIDE
+       SUB-BAR: ROAD INCIDENTS YOU SET & CLICK MODE
        ========================================== -->
   <div id="presets-bar">
     <div class="presets-left h-scroll">
@@ -152,6 +152,7 @@
     </div>
 
     <div class="presets-right">
+      <button id="btn-toggle-emergency" class="chip chip-emergency" title="Fire, medical, accident, robbery: decide which fire / ambulance / police units go where">🚨 Emergency Dispatch</button>
       <button id="btn-toggle-trouble-mode" class="chip chip-trouble-mode" title="Switch what a map click does: set Start/Destination, or block a road">🖱️ Mode: Set Start/Dest</button>
       <span class="desktop-only-hint">🖱️ <b>Click the map</b> for Start/Dest • <b>Right-click a road</b> to block / jam it</span>
     </div>
@@ -252,6 +253,64 @@
       </div>
     </div>
 
+    <!-- ==========================================
+         EMERGENCY DISPATCH PANEL (Left)
+         ========================================== -->
+    <aside id="dispatch-panel" class="floating-panel panel-left dispatch-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>🚨 Emergency Dispatch</h3>
+          <p id="dp-station-count" class="panel-sub">Loading stations…</p>
+        </div>
+        <button id="dp-close" class="panel-close-btn" title="Leave emergency mode">&times;</button>
+      </div>
+
+      <div class="dp-section">
+        <div class="section-title">1 · What happened?</div>
+        <div class="dp-types">
+          <button class="dp-type" data-type="fire">🔥 Fire</button>
+          <button class="dp-type" data-type="medical">🩺 Medical</button>
+          <button class="dp-type" data-type="accident">💥 Accident</button>
+          <button class="dp-type" data-type="crime">🚨 Robbery</button>
+        </div>
+        <div class="dp-sevs">
+          <span class="dp-label">Severity</span>
+          <button class="dp-sev" data-sev="1">Low</button>
+          <button class="dp-sev" data-sev="2">Medium</button>
+          <button class="dp-sev" data-sev="3">High</button>
+        </div>
+        <div id="dp-needs" class="dp-needs"></div>
+        <div id="dp-hint" class="dp-hint">Then click the map where it happened</div>
+      </div>
+
+      <div class="dp-section">
+        <div class="section-title">2 · Who goes where</div>
+        <select id="dp-strategy" class="dp-select" title="How the units are shared between the incidents">
+          <option value="optimal" selected>Optimal — min-cost flow over all incidents</option>
+          <option value="greedy">Greedy — most urgent first, nearest units</option>
+        </select>
+        <div id="dp-phase" class="dp-phase hidden"></div>
+        <div id="dp-summary"></div>
+      </div>
+
+      <div class="dp-section">
+        <div class="section-title">Active incidents</div>
+        <div id="dp-incidents" class="dp-incidents"></div>
+      </div>
+
+      <div class="dp-footer">
+        <button id="dp-replay" class="btn btn-xs btn-outline" title="Play the search and the units again">↻ Replay</button>
+        <button id="dp-clear" class="btn btn-xs btn-ghost" title="Remove every incident">Clear incidents</button>
+        <select id="dp-add-station" class="dp-select dp-select-sm" title="Add your own station: pick its kind, then click the map">
+          <option value="" selected>＋ Add station…</option>
+          <option value="fire">🚒 Fire station</option>
+          <option value="ambulance">🏥 Hospital</option>
+          <option value="police">🚓 Police station</option>
+        </select>
+        <button id="dp-reset-stations" class="btn btn-xs btn-ghost" title="Back to the OpenStreetMap stations with default units">Reset stations</button>
+      </div>
+    </aside>
+
     <!-- Floating Metrics & Route Results Panel (Left) -->
     <aside id="metrics-panel" class="floating-panel panel-left hidden">
       <div class="panel-header">
@@ -299,7 +358,10 @@
           <h3>Step-by-Step Debug</h3>
           <p class="panel-sub">Frontier Expansion Walkthrough</p>
         </div>
-        <button id="btn-next-step" class="btn btn-sm btn-primary">Next Step ⏭</button>
+        <div class="panel-header-actions">
+          <button id="btn-auto-step" class="btn btn-sm btn-outline" title="Play the steps automatically">▶ Auto</button>
+          <button id="btn-next-step" class="btn btn-sm btn-primary">Next ⏭</button>
+        </div>
       </div>
 
       <div class="step-stats">
@@ -308,7 +370,11 @@
           <strong id="step-count">0</strong>
         </div>
         <div class="step-stat-row">
-          <span>Current Node:</span>
+          <span>Action:</span>
+          <strong id="step-action">—</strong>
+        </div>
+        <div class="step-stat-row">
+          <span>Node:</span>
           <strong id="step-node">—</strong>
         </div>
         <div class="step-stat-row">
@@ -325,12 +391,34 @@
         </div>
       </div>
 
-      <div class="section-title">Open List (Active Frontier)</div>
+      <div class="section-title">Last nodes added to the frontier</div>
       <div id="step-openlist" class="openlist-box"></div>
     </aside>
 
     <!-- Search progress banner -->
     <div id="search-status" class="search-status hidden"></div>
+
+    <!-- Live search panel: shown while the search animation plays -->
+    <div id="search-hud" class="search-hud hidden">
+      <div class="hud-head">
+        <div class="hud-titles">
+          <div id="hud-title" class="hud-title"></div>
+          <div id="hud-rule" class="hud-rule"></div>
+        </div>
+        <div class="hud-actions">
+          <button id="hud-pause" class="hud-btn" title="Pause">⏸</button>
+          <button id="hud-skip" class="hud-btn" title="Skip to the end">⏭</button>
+          <button id="hud-replay" class="hud-btn" title="Replay the search">↻</button>
+        </div>
+      </div>
+      <div class="hud-bar"><div id="hud-bar-fill"></div></div>
+      <div class="hud-stats">
+        <strong id="hud-count"></strong>
+        <span id="hud-value"></span>
+      </div>
+      <div id="hud-phase" class="hud-phase"></div>
+      <div id="hud-legend" class="hud-legend"></div>
+    </div>
 
     <!-- Toast Notification Banner -->
     <div id="toast" class="toast hidden"></div>
@@ -376,7 +464,7 @@
   <script src="vendor/leaflet/leaflet.js"></script>
 
   <!-- App (ES modules): app.js imports the other files in js/ -->
-  <script type="module" src="js/app.js?v=3.1.0"></script>
+  <script type="module" src="js/app.js?v=3.3.0"></script>
 
   <!-- If the app could not start (old cached file, very old browser), say so instead of failing silently -->
   <script>

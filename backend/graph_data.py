@@ -1,7 +1,7 @@
 """
 DHAKA ROAD GRAPH (PYTHON BACKEND)
 
-Loads the real OpenStreetMap road network of Dhaka (built once by build_osm_graph.py)
+Loads the real OpenStreetMap road network of Dhaka (built once by scripts/build_osm_graph.py)
 and gives fast look-ups the rest of the server needs:
   - nodes      : road intersections / dead ends (about 40k), stored by number 0..N-1
   - edges      : road pieces between two nodes, with their full curve, length and speed
@@ -67,7 +67,7 @@ def project_on_segment(lat: float, lng: float, a: List[float], b: List[float]) -
 class RoadGraph:
     def __init__(self, path: str = GRAPH_FILE):
         if not os.path.exists(path):
-            raise SystemExit(f"Road graph file not found: {path}\nBuild it with: python3 -m backend.build_osm_graph")
+            raise SystemExit(f"Road graph file not found: {path}\nBuild it with: python3 scripts/build_osm_graph.py")
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
 
@@ -95,7 +95,7 @@ class RoadGraph:
                 "roadName": name or ROAD_CLASS_LABELS.get(road_class, "Road"),
                 "roadClass": road_class,
                 "osmWayId": way_id,
-                "baseDistance": length_m / 1000.0,   # km, measured along the real road curve
+                "baseDistance": length_m / 1000.0,   # km (replaced below by the exact curve length)
                 "lanes": lanes,
                 "baseSpeed": speed,                  # km/h
                 "defaultSpeed": speed,
@@ -112,6 +112,10 @@ class RoadGraph:
             line += [[middle[j], middle[j + 1]] for j in range(0, len(middle), 2)]
             line.append([self.node_lat[v], self.node_lng[v]])
             self.coords[edge_id] = line
+            # Exact length of the road curve. The file stores it rounded to 0.1 m, which can be a few
+            # cm SHORTER than the straight line between the two ends - and then the straight-line
+            # heuristic of A* would over-estimate (not admissible).
+            self.edges[edge_id]["baseDistance"] = polyline_length_km(line)
             self.adjacency[u].append((v, edge_id))
             self.adjacency[v].append((u, edge_id))
 

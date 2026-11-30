@@ -12,6 +12,7 @@
  *   search.js        run / animate / panels incidents.js     block & jam roads
  *   compare.js       all-7 comparison       drive.js         vehicle animation
  *   graph_overlay.js show nodes & edges     utils.js         small helpers
+ *   dispatch.js      emergency dispatch (fire / ambulance / police units to incidents)
  */
 import { state } from "./state.js";
 import { apiClient } from "./api_client.js";
@@ -23,6 +24,7 @@ import { initIncidents, openQuickTroubleCard, refreshTroubleRoads } from "./inci
 import { initCompare } from "./compare.js";
 import { initDrive } from "./drive.js";
 import { initGraphOverlay } from "./graph_overlay.js";
+import { initDispatch, handleDispatchClick } from "./dispatch.js";
 
 window.__dhakaAppStarted = true;   // checked by index.html: shows a message if the app failed to load
 
@@ -102,7 +104,7 @@ function setDestLocation(p) {
   return true;
 }
 
-function clearRoute() {
+function clearRoute(silent = false) {
   stopRun();
   clearVisualization();
   state.start = null;
@@ -112,11 +114,16 @@ function clearRoute() {
   updatePillDisplay();
   document.getElementById("metrics-panel").classList.add("hidden");
   document.getElementById("step-panel").classList.add("hidden");
-  showToast("Route and markers cleared. Click anywhere on map to set Start.", "info");
+  if (!silent) showToast("Route and markers cleared. Click anywhere on map to set Start.", "info");
 }
 
 let clickBusy = false;
 async function handleMapPointClick(lat, lng) {
+  // Emergency mode: a click places an incident (or a new station)
+  if (state.emergencyMode && !state.troubleMode) {
+    handleDispatchClick(lat, lng);
+    return;
+  }
   if (clickBusy) return;
   clickBusy = true;
   const p = await snapClick(lat, lng);
@@ -264,4 +271,5 @@ initIncidents();
 initCompare();
 initDrive();
 initGraphOverlay();
+initDispatch({ onEnter: () => clearRoute(true) });
 connectBackend();

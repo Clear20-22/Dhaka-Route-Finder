@@ -103,6 +103,7 @@ async function applyRoadChange(changes, message, type) {
   }
   closeTroubleCard();
   await refreshTroubleRoads();
+  window.dispatchEvent(new Event("roads-changed"));   // the emergency dispatcher plans again
   if (state.currentResult && state.start && state.dest) runAlgorithm(false);   // re-route around it
 }
 
@@ -197,6 +198,7 @@ export function initIncidents() {
     }
     await refreshTroubleRoads();
     showToast("🧹 All road blocks, floods and jams cleared", "ok");
+    window.dispatchEvent(new Event("roads-changed"));
     if (state.currentResult && state.start && state.dest) runAlgorithm(false);
   });
 

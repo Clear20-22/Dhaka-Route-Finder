@@ -4,7 +4,7 @@ DYNAMIC EDGE COST ENGINE (PYTHON BACKEND)
 Edge cost = travel time in minutes on that road piece (or km in "shortest" mode), from:
   - road length (real OSM curve) and speed (OSM maxspeed or a default per road class)
   - live conditions the user sets by clicking a road: jam, flood, rally, construction, crime, closure
-  - the vehicle profile (car, bike, bus, ambulance)
+  - the vehicle profile (car, bike, bus, and the emergency vehicles: ambulance, fire truck, police car)
 
 Road pieces in the OSM graph are short (median ~56 m), so every delay and penalty is
 charged PER KILOMETRE of road. A fixed per-piece penalty would make the router prefer
@@ -18,12 +18,21 @@ from backend.graph_data import DEFAULT_CRIME_RISK, haversine_km
 INF = float("inf")
 MIN_CRAWL_SPEED = 3.0  # km/h, even the worst jam still moves
 
+VEHICLES = ("car", "bike", "bus", "ambulance", "fire_truck", "police")
+# Emergency vehicles use sirens: they only care about arrival time (no safety term)
+EMERGENCY_VEHICLES = ("ambulance", "fire_truck", "police")
+# How much of a jam each vehicle feels: 1.0 = all of it (car)
+JAM_SHARE = {"bike": 0.35, "ambulance": 0.15, "police": 0.2, "fire_truck": 0.3}
+CONSTRUCTION_SPEED = {"ambulance": 0.8, "police": 0.8, "bike": 0.7, "fire_truck": 0.6}
+QUEUE_MIN_PER_KM = {"ambulance": 0.5, "police": 0.5, "fire_truck": 1.0, "bike": 1.0, "bus": 4.0}
+CONSTRUCTION_MIN_PER_KM = {"ambulance": 1.0, "police": 1.0, "fire_truck": 2.5, "bike": 2.0, "bus": 6.0}
+
 
 class CostEngine:
     def __init__(self, edges: Dict[str, Dict[str, Any]]):
         self.edges = edges
         self.cost_mode = "balanced"  # 'balanced', 'fastest', 'safest', 'shortest'
-        self.vehicle_type = "car"    # 'car', 'bike', 'bus', 'ambulance'
+        self.vehicle_type = "car"    # one of VEHICLES
         self.safety_weight = 15.0
         self.night_mode = False
         self.modified: Set[str] = set()   # ids of roads the user changed
@@ -33,8 +42,7 @@ class CostEngine:
         self.cost_mode = mode if mode in ("balanced", "fastest", "safest", "shortest") else "balanced"
 
     def set_vehicle_type(self, vehicle: str):
-        valid = ["car", "bike", "bus", "ambulance"]
-        self.vehicle_type = vehicle.lower() if vehicle.lower() in valid else "car"
+        self.vehicle_type = vehicle.lower() if vehicle.lower() in VEHICLES else "car"
 
     def invalidate_speed_cache(self):
         self._max_speed_cache.clear()
@@ -43,8 +51,12 @@ class CostEngine:
         if self.vehicle_type == "bike":
             if lanes <= 2:
                 base_speed = min(50.0, base_speed * 1.15)
-        elif self.vehicle_type == "ambulance":
+        elif self.vehicle_type in ("ambulance", "police"):
             base_speed = min(75.0, base_speed * 1.1)
+        elif self.vehicle_type == "fire_truck":
+            base_speed = min(60.0, base_speed)
+            if lanes <= 1:
+                base_speed *= 0.75  # a big truck is slow in a one-lane street
         elif self.vehicle_type == "bus":
             base_speed = min(45.0, base_speed)
             if lanes <= 2:
@@ -86,28 +98,27 @@ class CostEngine:
         lanes = int(edge["lanes"])
         base_speed = self._vehicle_base_speed(float(edge["baseSpeed"]), lanes)
         jam = float(edge["jamMultiplier"])
-        if self.vehicle_type == "bike":
-            jam = 1.0 + (jam - 1.0) * 0.35        # motorcycles filter through gridlock
-        elif self.vehicle_type == "ambulance":
-            jam = 1.0 + (jam - 1.0) * 0.15        # sirens clear the queue
+        if self.vehicle_type in JAM_SHARE:
+            # motorcycles filter through gridlock; sirens clear part of the queue
+            jam = 1.0 + (jam - 1.0) * JAM_SHARE[self.vehicle_type]
         elif self.vehicle_type == "bus":
             jam = max(1.0, jam * 1.2)             # buses cannot weave through traffic
 
         # 4. Effective speed
         speed = base_speed / max(1.0, jam)
         if edge["isConstruction"]:
-            speed *= {"ambulance": 0.8, "bike": 0.7}.get(self.vehicle_type, 0.5)
+            speed *= CONSTRUCTION_SPEED.get(self.vehicle_type, 0.5)
         speed = max(MIN_CRAWL_SPEED, speed)
 
         # 5. Extra queue delay, in minutes per km of road
         jam_excess = max(0.0, jam - 1.0)
-        queue_min_per_km = {"ambulance": 0.5, "bike": 1.0, "bus": 4.0}.get(self.vehicle_type, 3.0)
-        construction_min_per_km = {"ambulance": 1.0, "bike": 2.0, "bus": 6.0}.get(self.vehicle_type, 5.0)
+        queue_min_per_km = QUEUE_MIN_PER_KM.get(self.vehicle_type, 3.0)
+        construction_min_per_km = CONSTRUCTION_MIN_PER_KM.get(self.vehicle_type, 5.0)
         delay_min = dist_km * (jam_excess * queue_min_per_km +
                                (construction_min_per_km if edge["isConstruction"] else 0.0))
 
         travel_time_min = dist_km / speed * 60.0 + delay_min
-        if self.cost_mode == "fastest" or self.vehicle_type == "ambulance":
+        if self.cost_mode == "fastest" or self.vehicle_type in EMERGENCY_VEHICLES:
             return travel_time_min
 
         # 6. Safety: crime risk penalty, also per km
@@ -121,7 +132,7 @@ class CostEngine:
         h(n): straight-line (Haversine) distance to the goal, turned into the minimum possible
         travel time at the fastest road speed. Never more than the real cost -> admissible.
         """
-        dist_km = haversine_km(a[0], a[1], b[0], b[1])
+        dist_km = haversine_km(a[0], a[1], b[0], b[1]) * (1.0 - 1e-9)   # guard against float rounding
         if self.cost_mode == "shortest":
             return dist_km
         return dist_km / self.max_speed_kmh() * 60.0

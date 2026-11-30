@@ -11,9 +11,9 @@ What it does:
 4. Saves a compact JSON file that the FastAPI server loads at start-up (no internet needed later).
 
 Usage (from the project root folder):
-    python3 -m backend.build_osm_graph                 # download, then build
-    python3 -m backend.build_osm_graph --raw FILE.json # build from a saved Overpass response
-    python3 -m backend.build_osm_graph --save-raw FILE.json  # also keep the downloaded response
+    python3 scripts/build_osm_graph.py                 # download, then build
+    python3 scripts/build_osm_graph.py --raw FILE.json # build from a saved Overpass response
+    python3 scripts/build_osm_graph.py --save-raw FILE.json  # also keep the downloaded response
 """
 
 import argparse
@@ -29,7 +29,8 @@ import requests
 # south, west, north, east -> Tongi/Abdullahpur (north) to Sadarghat (south), Gabtoli (west) to Purbachal (east)
 BBOX = (23.69, 90.33, 23.90, 90.48)
 
-OUTPUT_FILE = os.path.join(os.path.dirname(__file__), "data", "dhaka_osm_graph.json")
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUTPUT_FILE = os.path.join(PROJECT_ROOT, "backend", "data", "dhaka_osm_graph.json")
 
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",

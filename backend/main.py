@@ -2,27 +2,31 @@
 FASTAPI BACKEND SERVER FOR DHAKA AI SMART ROUTER
 REST API for the real OpenStreetMap road graph of Dhaka (~40k intersections):
 snapping map clicks to roads, the 7 AI search algorithms, and live road conditions
-(jam / flood / rally / construction / closure) set by clicking roads on the map.
+(jam / flood / rally / construction / closure) set by clicking roads on the map,
+and the emergency dispatcher (which fire / ambulance / police units go to which incident).
 Also serves the static frontend.
 """
 
 import os
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.graph_data import ROAD_GRAPH
 from backend.cost_engine import CostEngine
 from backend.algorithms import RoutingAlgorithms
 from backend.route_geometry import build_search_graph, build_route_coordinates, turn_by_turn, endpoint_blocked
+from backend.dispatch import (StationRegistry, plan_dispatch, INCIDENT_TYPES, SERVICES, SERVICE_LABELS,
+                              DEFAULT_UNITS)
 
 # 1. Load graph & cost engine (once, at start-up)
 graph = ROAD_GRAPH
 cost_engine = CostEngine(graph.edges)
+stations = StationRegistry(graph)   # fire stations, hospitals, police stations
 
 app = FastAPI(
     title="Dhaka AI Smart Router API",
@@ -97,6 +101,32 @@ class EdgeUpdateRequest(BaseModel):
     baseSpeed: Optional[float] = None
     extentM: Optional[float] = 0     # also apply to this many metres of the same road around the click
     bothDirections: Optional[bool] = True   # divided road: also the other one-way carriageway
+
+
+class IncidentIn(BaseModel):
+    id: str
+    lat: float
+    lng: float
+    type: str                                   # fire / medical / accident / crime
+    severity: int = Field(2, ge=1, le=3)        # 1 low, 2 medium, 3 high
+
+
+class DispatchRequest(BaseModel):
+    incidents: List[IncidentIn]
+    strategy: Optional[str] = "optimal"         # optimal / greedy
+    trace: Optional[bool] = True                # include the search animation data
+
+
+class StationIn(BaseModel):
+    lat: float
+    lng: float
+    service: str                                # fire / ambulance / police
+    name: Optional[str] = ""
+    units: Optional[int] = Field(None, ge=0, le=20)
+
+
+class StationUnits(BaseModel):
+    units: int = Field(..., ge=0, le=20)
 
 
 # --- Helpers ---
@@ -234,6 +264,69 @@ def reset_roads():
     """Clears every jam / flood / block the user set."""
     cost_engine.reset_all_roads()
     return {"status": "success", "troubledRoads": 0}
+
+
+# --- Emergency dispatch ---
+@app.get("/api/dispatch/config")
+def dispatch_config():
+    """The rule table: which incident needs which services (for low / medium / high severity)."""
+    return {
+        "services": [{"key": s, "label": SERVICE_LABELS[s], "defaultUnits": DEFAULT_UNITS[s]} for s in SERVICES],
+        "incidentTypes": [{"key": k, "label": v["label"], "weight": v["weight"], "needs": v["needs"]}
+                          for k, v in INCIDENT_TYPES.items()],
+        "source": stations.meta.get("source"),
+    }
+
+
+@app.get("/api/dispatch/stations")
+def dispatch_stations():
+    """Every emergency station: OpenStreetMap ones plus the ones added in the app."""
+    return {"stations": stations.public_list()}
+
+
+@app.post("/api/dispatch/stations")
+def add_station(req: StationIn):
+    """Adds a station at a clicked map point."""
+    if req.service not in SERVICES:
+        raise HTTPException(status_code=400, detail=f"Unknown service: {req.service}")
+    station = stations.add_custom(req.service, (req.name or "").strip(), req.lat, req.lng, req.units)
+    if station is None:
+        raise HTTPException(status_code=400, detail="No road near this point.")
+    return stations.public(station)
+
+
+@app.post("/api/dispatch/stations/reset")
+def reset_stations():
+    """Back to the OpenStreetMap stations with their default units."""
+    stations.reset()
+    return {"stations": stations.public_list()}
+
+
+@app.post("/api/dispatch/stations/{station_id}/units")
+def set_station_units(station_id: str, req: StationUnits):
+    """Changes how many units a station has (0 = it has nothing to send)."""
+    station = stations.stations.get(station_id)
+    if station is None:
+        raise HTTPException(status_code=404, detail="Station not found.")
+    station["units"] = req.units
+    return stations.public(station)
+
+
+@app.delete("/api/dispatch/stations/{station_id}")
+def delete_station(station_id: str):
+    if stations.stations.pop(station_id, None) is None:
+        raise HTTPException(status_code=404, detail="Station not found.")
+    return {"status": "success"}
+
+
+@app.post("/api/dispatch/plan")
+def dispatch_plan(req: DispatchRequest):
+    """Decides which units go to which of the active incidents, under the live road conditions."""
+    for inc in req.incidents:
+        if inc.type not in INCIDENT_TYPES:
+            raise HTTPException(status_code=400, detail=f"Unknown incident type: {inc.type}")
+    return plan_dispatch(graph, cost_engine, stations, [i.model_dump() for i in req.incidents],
+                         req.strategy or "optimal", bool(req.trace))
 
 
 # --- Mount Static Frontend ---

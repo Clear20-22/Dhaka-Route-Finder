@@ -1,0 +1,6 @@
+# Run the app
+fastapi
+uvicorn
+
+# Only for rebuilding the data files (scripts/build_osm_graph.py, scripts/build_facilities.py)
+requests

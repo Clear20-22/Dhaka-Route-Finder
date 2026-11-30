@@ -40,7 +40,9 @@ setTimeout(triggerMapResize, 600);
 window.addEventListener("resize", triggerMapResize);
 
 // Canvas renderers: thousands of search lines would be too slow as SVG
-export const beamRenderer = L.canvas({ padding: 0.5 });
+// The search animation gets its own pane BELOW the route, markers and blocked roads
+map.createPane("searchPane").style.zIndex = 350;
+export const beamRenderer = L.canvas({ padding: 0.5, pane: "searchPane" });
 export const overlayRenderer = L.canvas({ padding: 0.3 });
 
 export const graphOverlayLayer = L.layerGroup();               // "Road Graph" nodes & edges
@@ -56,6 +58,7 @@ export function initTileSwitcher() {
       const key = btn.getAttribute("data-tile");
       Object.values(tileLayers).forEach(layer => { if (map.hasLayer(layer)) map.removeLayer(layer); });
       if (tileLayers[key]) tileLayers[key].addTo(map);
+      map.getContainer().dataset.tile = key;   // CSS: the dark style needs no extra dimming
       map.invalidateSize();
     });
   });

@@ -4,6 +4,7 @@
 export const state = {
   start: null,          // { lat, lng, edgeId, edge, roadName, distanceM } snapped onto a road
   dest: null,
+  emergencyMode: false, // true = map clicks place emergency incidents (dispatch.js)
   troubleMode: false,   // true = a map click opens the road incident card instead of setting a point
   currentResult: null,  // last /api/route response
   stepModeActive: false,

@@ -73,6 +73,37 @@ export class BackendApiClient {
     return this._request("POST", "/api/reset");
   }
 
+  // ---------- Emergency dispatch ----------
+  dispatchConfig() {
+    return this._request("GET", "/api/dispatch/config");
+  }
+
+  async dispatchStations() {
+    return (await this._request("GET", "/api/dispatch/stations")).stations;
+  }
+
+  // station: { lat, lng, service, name?, units? }
+  addStation(station) {
+    return this._request("POST", "/api/dispatch/stations", station);
+  }
+
+  setStationUnits(stationId, units) {
+    return this._request("POST", `/api/dispatch/stations/${encodeURIComponent(stationId)}/units`, { units });
+  }
+
+  deleteStation(stationId) {
+    return this._request("DELETE", `/api/dispatch/stations/${encodeURIComponent(stationId)}`);
+  }
+
+  async resetStations() {
+    return (await this._request("POST", "/api/dispatch/stations/reset")).stations;
+  }
+
+  // incidents: [{ id, lat, lng, type, severity }], strategy: "optimal" | "greedy"
+  dispatchPlan(incidents, strategy = "optimal", trace = true) {
+    return this._request("POST", "/api/dispatch/plan", { incidents, strategy, trace });
+  }
+
   // Graph nodes & edges inside the visible map area (for the "Road Graph" overlay)
   graphEdges(bounds, limit = 5000) {
     const q = new URLSearchParams({

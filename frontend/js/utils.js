@@ -22,5 +22,12 @@ export function esc(text) {
 // 40831 -> "40,831"
 export const fmt = (n) => Number(n).toLocaleString("en-US");
 
+// [lat, lng, lat, lng, ...] from the backend -> [[lat, lng], ...] for Leaflet
+export function toPairs(flat) {
+  const pts = [];
+  for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+  return pts;
+}
+
 // A snapped Start/Destination point in the form the backend expects
 export const pointPayload = (p) => ({ lat: p.lat, lng: p.lng, edgeId: p.edgeId });

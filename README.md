@@ -13,29 +13,36 @@ hubs, preset areas or scripted scenarios.
 ```
 Dhaka-Route-Finder/
 ├── backend/                          # 🐍 Python FastAPI AI engine
-│   ├── build_osm_graph.py            # One-time: downloads OSM roads (Overpass API) and builds the graph
 │   ├── data/dhaka_osm_graph.json     # The built road graph (loaded at start-up, no internet needed)
 │   ├── graph_data.py                 # Loads the graph, grid index for click-snapping, Haversine
 │   ├── route_geometry.py             # Virtual start/target nodes, route polyline, turn-by-turn
 │   ├── cost_engine.py                # Edge cost: travel time, jams, floods, rallies, crime, vehicles
 │   ├── algorithms.py                 # The 7 search algorithms
+│   ├── dispatch.py                   # Emergency dispatch: search from the incident + unit assignment
+│   ├── data/dhaka_facilities.json    # Fire stations, hospitals, police stations (OpenStreetMap)
 │   └── main.py                       # REST API + serves the frontend
 ├── frontend/                         # 🌐 Leaflet map UI (no graph data in the browser)
 │   ├── index.html
 │   ├── css/styles.css
+│   ├── vendor/leaflet/               # Leaflet map library (local copy, no CDN)
 │   └── js/                           # ES modules (app.js imports the rest)
 │       ├── app.js                    # Entry point: map clicks -> Start/Destination, buttons, startup
-│       ├── search.js                 # Run an algorithm, search animation, Step Mode, Route Analytics
+│       ├── search.js                 # Run an algorithm, search animation + live panel, Step Mode, Route Analytics
 │       ├── incidents.js              # Click a road: jam / flood / rally / block it, Clear All
 │       ├── compare.js                # Compare all 7 algorithms (table)
 │       ├── drive.js                  # Vehicle driving animation along the route
 │       ├── graph_overlay.js          # Show the graph's nodes & edges on the map
+│       ├── dispatch.js               # Emergency Dispatch mode: incidents, stations, unit animation
 │       ├── map.js                    # Leaflet map, tile styles, drawing layers
 │       ├── ui.js                     # Toasts, sound, "⋯" menu
 │       ├── api_client.js             # Calls the Python backend
 │       ├── state.js                  # Shared app state
 │       └── utils.js                  # Haversine, HTML escaping, number format
+├── scripts/                          # 🛠️ One-time tools (not used while the app runs)
+│   ├── build_osm_graph.py            # Downloads OSM roads (Overpass API) and builds the graph file
+│   └── build_facilities.py           # Downloads fire stations, hospitals, police stations
 ├── run.py                            # Single-command launcher (FastAPI + browser)
+├── requirements.txt                  # Python packages
 └── README.md
 ```
 
@@ -58,7 +65,7 @@ Dhaka-Route-Finder/
 
 Rebuild the graph (optional, needs internet):
 ```bash
-python3 -m backend.build_osm_graph
+python3 scripts/build_osm_graph.py
 ```
 
 ---
@@ -70,7 +77,7 @@ python3 -m backend.build_osm_graph
 | **A\*** | priority queue on f(n) = g(n) + h(n) | least cost | h(n) = Haversine distance ÷ fastest road speed → admissible |
 | **Uniform Cost (Dijkstra)** | priority queue on g(n) | least cost | same cost as A\*, explores more nodes |
 | **Greedy Best-First** | priority queue on h(n) | — | very fast, often a worse route |
-| **Bidirectional** | two BFS waves (start & destination) | fewest intersections | waves meet in the middle |
+| **Bidirectional** | two BFS waves (start & destination) | fewest intersections | the smaller wave expands one whole level per turn; stops when the waves touch |
 | **Iterative Deepening (IDS)** | depth-limited DFS, limit L = 0, 1, 2, … | fewest intersections | repeats shallow levels at every L; has a time budget |
 | **BFS** | FIFO queue | fewest intersections | |
 | **DFS** | LIFO stack | — | finds *a* path, usually a very long one |
@@ -81,8 +88,30 @@ Details that matter on a 40k-node graph:
 - IDS keeps, inside each depth-limited round, the shallowest depth at which each node was reached.
   Textbook IDS (only the current path, O(bd) memory) would try exponentially many paths on a city grid;
   the depth table makes memory O(V) but keeps the fewest-hops result. Time budget: 30 s (6 s in Compare).
-- The browser receives the first 2,000 search steps in full detail (Step Mode) and an evenly
-  thinned trace of all expansions (search animation).
+- Bidirectional search expands a whole BFS level per turn. Taking turns one node at a time can
+  return a route one road longer than the fewest-intersections route.
+- Road lengths are measured along the road curve at start-up, so the straight-line heuristic
+  never over-estimates (A\* stays admissible; A\* and Dijkstra always return the same cost).
+- The browser receives the first 2,000 search steps in full detail (Step Mode) and, for the
+  search animation, the road by which every expanded node was reached, in expansion order.
+  IDS expands millions of times, so it sends only the new ring of nodes each depth limit adds.
+
+---
+
+## 🎬 Search Animation (how each algorithm picks roads)
+
+After a search, the map replays it on the real road curves:
+
+- **Colour** = when a road was explored (purple first → orange last), so the shape of the search
+  shows: rings for BFS/Dijkstra, a pull towards the goal for A\*, a thin line for Greedy, one long
+  winding branch for DFS, two waves (blue from Start, pink from Destination) for Bidirectional.
+- **White** = the roads being expanded right now (the frontier).
+- The **live panel** at the bottom names the frontier rule (queue / stack / priority by g, h or f),
+  counts expanded nodes and shows the current g(n), h(n), depth or depth limit. ⏸ pause · ⏭ skip · ↻ replay.
+- The final route is drawn from the Destination back to the Start, because that is how the
+  algorithm builds it: it follows the stored parent links backwards.
+- **⏭ Step Mode** zooms in and shows one step at a time (solid = node expanded, dashed = neighbour
+  added to the frontier); **▶ Auto** plays the steps.
 
 ---
 
@@ -102,12 +131,57 @@ Vehicles (car, motorcycle, bus, ambulance) change speed and how much jams affect
 
 ---
 
+## 🚨 Emergency Dispatch (backend/dispatch.py)
+
+Click **🚨 Emergency Dispatch**, choose what happened and how severe it is, and click the map.
+The dispatcher decides which station sends how many units, also for several incidents at once.
+
+**Stations** are real: 25 fire stations, 436 hospitals and 124 police stations from OpenStreetMap
+(`python3 scripts/build_facilities.py` rebuilds the list). OpenStreetMap has no vehicle counts, so
+each station starts with a default (fire 3, hospital 2 ambulances, police 3). Click a station to
+change its units or remove it; **＋ Add station** puts your own on the map.
+
+**Step 1 – what is needed** (low / medium / high severity):
+
+| Incident | Fire units | Ambulances | Police units | Priority weight |
+|---|---|---|---|---|
+| 🔥 Fire | 1 / 2 / 3 | 1 / 1 / 2 | 1 / 1 / 2 | 3 |
+| 🩺 Medical emergency | – | 1 / 1 / 2 | – | 3 |
+| 💥 Road accident | 0 / 0 / 1 | 1 / 1 / 2 | 1 / 1 / 1 | 2 |
+| 🚨 Robbery / mugging | – | 0 / 0 / 1 | 1 / 2 / 3 | 1 |
+
+Incident priority = weight × severity (1–3).
+
+**Step 2 – how far is every station.** One Uniform Cost Search (Dijkstra) per incident and
+service, started **at the incident** and spreading outwards. It stops when the stations it has
+passed hold as many units as all incidents together need: a farther station can never be in the
+best plan. One search from the incident replaces one search from each of hundreds of stations
+(roads are two-way, so the travel time is the same in both directions). Each service drives its
+own vehicle (fire truck, ambulance, police car), and jams, floods and blocked roads count.
+
+**Step 3 – who goes where** (an assignment problem, solved per service):
+
+- **Greedy:** incidents in priority order; each takes its nearest free units.
+- **Optimal:** minimum-cost flow `source → station (units) → incident (priority × minutes) → sink`,
+  solved with successive shortest augmenting paths. It minimises the total of priority × arrival
+  minutes over all units. If units run out, the lowest-priority needs are the ones left uncovered.
+
+The panel shows both totals. With plenty of free units they are usually equal; they differ when
+incidents compete for the same stations. In a test of 40 random cases with 4 fires within about
+2 km, the optimal plan was better in 21 (up to 20% lower total).
+
+The map then shows the search wave from each incident, the route of every unit
+(red fire, green ambulance, blue police), and the units driving at speeds that follow their real
+arrival times. **✓ Resolve** ends an incident and frees its units; blocking a road re-plans.
+
+---
+
 ## 🖱️ How to Use
 
 1. Click the map → **Start** (snapped to the nearest road). Click again → **Destination**; the route runs.
 2. Change the algorithm, objective (balanced / fastest / safest / shortest) or vehicle in the **⋯** menu.
 3. **📊 Compare** runs all 7 algorithms on the same points.
-4. **⏭ Step Mode** walks through the search one node at a time with g(n), h(n), f(n).
+4. **⏭ Step Mode** walks through the search one node at a time with g(n), h(n), f(n) (**▶ Auto** plays it).
 5. **🕸️ Road Graph** (⋯ menu) shows the graph's nodes and edges in the visible area (zoom 15+).
 6. **🚗 Drive** animates a vehicle along the found route.
 
@@ -125,6 +199,12 @@ Vehicles (car, motorcycle, bus, ambulance) change speed and how much jams affect
 | POST | `/api/edge/update` | set jam / flood / rally / construction / closure on a road |
 | GET | `/api/edges/troubled` | roads the user changed |
 | POST | `/api/reset` | clear all road changes |
+| GET | `/api/dispatch/config` | incident types and the units they need |
+| GET / POST | `/api/dispatch/stations` | list stations / add one at a map point |
+| POST | `/api/dispatch/stations/{id}/units` | change a station's number of units |
+| DELETE | `/api/dispatch/stations/{id}` | remove a station |
+| POST | `/api/dispatch/stations/reset` | back to the OpenStreetMap stations |
+| POST | `/api/dispatch/plan` | decide which units go to which active incidents |
 
 ---
 
@@ -133,11 +213,12 @@ Vehicles (car, motorcycle, bus, ambulance) change speed and how much jams affect
 ```bash
 git clone https://github.com/Clear20-22/Dhaka-Route-Finder.git
 cd Dhaka-Route-Finder
-pip3 install fastapi uvicorn requests
+pip3 install -r requirements.txt
 python3 run.py
 ```
 
 It opens **http://localhost:8000** (map) and **http://localhost:8000/docs** (API docs).
 The road graph (`backend/data/dhaka_osm_graph.json`) is included, so no download is needed.
 Map tiles load from the internet; the road graph and all algorithms work offline.
-`requests` is only needed to rebuild the graph with `python3 -m backend.build_osm_graph`.
+`requests` is only needed to rebuild the data with `python3 scripts/build_osm_graph.py` or
+`python3 scripts/build_facilities.py`.
