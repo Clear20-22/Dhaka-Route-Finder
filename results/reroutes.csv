@@ -1,0 +1,96 @@
+algorithm,scenario,step,node,cause
+minimax,normal,1,5701,disruption: false_info
+minimax,normal,3,37911,revealed true state
+minimax,normal,6,27678,disruption: block
+minimax,normal,10,5653,search look-ahead
+minimax,normal,12,4904,disruption: block
+alphabeta,normal,1,5701,disruption: false_info
+alphabeta,normal,3,37911,revealed true state
+alphabeta,normal,6,27678,disruption: block
+alphabeta,normal,10,5653,search look-ahead
+alphabeta,normal,12,4904,disruption: block
+mcts,normal,1,5701,disruption: false_info
+mcts,normal,3,37911,revealed true state
+mcts,normal,6,27678,disruption: block
+mcts,normal,9,5648,search look-ahead
+mcts,normal,12,27157,disruption: false_info
+mcts,normal,15,5650,revealed true state
+mcts,normal,21,33896,search look-ahead
+mcts,normal,24,34849,search look-ahead
+mcts,normal,26,34848,search look-ahead
+mcts,normal,28,34854,search look-ahead
+mcts,normal,30,34851,search look-ahead
+mcts,normal,44,4897,search look-ahead
+minimax,heavy_traffic,1,5701,disruption: false_info
+minimax,heavy_traffic,3,37911,revealed true state
+minimax,heavy_traffic,6,27678,disruption: block
+minimax,heavy_traffic,10,5653,search look-ahead
+minimax,heavy_traffic,12,4904,disruption: block
+alphabeta,heavy_traffic,1,5701,disruption: false_info
+alphabeta,heavy_traffic,3,37911,revealed true state
+alphabeta,heavy_traffic,6,27678,disruption: block
+alphabeta,heavy_traffic,10,5653,search look-ahead
+alphabeta,heavy_traffic,12,4904,disruption: block
+mcts,heavy_traffic,1,5701,disruption: false_info
+mcts,heavy_traffic,3,37911,revealed true state
+mcts,heavy_traffic,6,27678,disruption: block
+mcts,heavy_traffic,11,258,disruption: block
+mcts,heavy_traffic,13,34173,search look-ahead
+mcts,heavy_traffic,14,5653,search look-ahead
+mcts,heavy_traffic,30,5925,search look-ahead
+mcts,heavy_traffic,38,5974,search look-ahead
+mcts,heavy_traffic,42,1,search look-ahead
+mcts,heavy_traffic,43,33840,search look-ahead
+mcts,heavy_traffic,45,33843,search look-ahead
+mcts,heavy_traffic,47,33839,search look-ahead
+mcts,heavy_traffic,48,33842,search look-ahead
+mcts,heavy_traffic,54,4899,search look-ahead
+minimax,heavy_rain,1,5701,disruption: block
+minimax,heavy_rain,6,4448,disruption: block
+minimax,heavy_rain,11,12489,disruption: block
+alphabeta,heavy_rain,1,5701,disruption: block
+alphabeta,heavy_rain,6,4448,disruption: block
+alphabeta,heavy_rain,11,12489,disruption: block
+mcts,heavy_rain,1,5701,disruption: block
+mcts,heavy_rain,6,4448,disruption: block
+mcts,heavy_rain,10,34655,search look-ahead
+mcts,heavy_rain,11,33837,disruption: block
+mcts,heavy_rain,22,12485,search look-ahead
+mcts,heavy_rain,29,12483,search look-ahead
+mcts,heavy_rain,31,5169,search look-ahead
+mcts,heavy_rain,38,4911,search look-ahead
+mcts,heavy_rain,41,27665,search look-ahead
+mcts,heavy_rain,44,28912,search look-ahead
+mcts,heavy_rain,48,33950,search look-ahead
+mcts,heavy_rain,55,40265,search look-ahead
+minimax,false_info,1,5701,disruption: false_info
+minimax,false_info,3,37911,revealed true state
+minimax,false_info,7,724,search look-ahead
+minimax,false_info,10,5653,search look-ahead
+minimax,false_info,12,4904,search look-ahead
+minimax,false_info,19,5609,search look-ahead
+minimax,false_info,20,33840,search look-ahead
+minimax,false_info,22,33842,search look-ahead
+minimax,false_info,25,4903,disruption: false_info
+minimax,false_info,30,4900,disruption: false_info
+alphabeta,false_info,1,5701,disruption: false_info
+alphabeta,false_info,3,37911,revealed true state
+alphabeta,false_info,7,724,search look-ahead
+alphabeta,false_info,10,5653,search look-ahead
+alphabeta,false_info,12,4904,search look-ahead
+alphabeta,false_info,19,5609,search look-ahead
+alphabeta,false_info,20,33840,search look-ahead
+alphabeta,false_info,22,33842,search look-ahead
+alphabeta,false_info,25,4903,disruption: false_info
+alphabeta,false_info,30,4900,disruption: false_info
+mcts,false_info,1,5701,disruption: false_info
+mcts,false_info,3,37911,revealed true state
+mcts,false_info,7,724,search look-ahead
+mcts,false_info,9,5648,search look-ahead
+mcts,false_info,12,27157,disruption: false_info
+mcts,false_info,15,5650,revealed true state
+mcts,false_info,17,10895,disruption: false_info
+mcts,false_info,19,4288,revealed true state
+mcts,false_info,20,4738,search look-ahead
+mcts,false_info,22,33896,search look-ahead
+mcts,false_info,25,34849,search look-ahead

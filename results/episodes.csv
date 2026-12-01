@@ -1,0 +1,13 @@
+algorithm,scenario,seed,status,path_cost,optimal_cost,length_km,steps,reroutes,disruptions,disruption_types,search_time_s,ms_per_decision,nodes_visited,nodes_pruned,max_depth,mcts_avg_tree_size,mcts_max_tree_depth,mcts_avg_rollout_reward
+minimax,normal,42,reached,10.902,9.537,3.442,44,5,3,"false_info,block,block",0.027,0.61,1425,0,4,0.0,0,0.0
+alphabeta,normal,42,reached,10.902,9.537,3.442,44,5,3,"false_info,block,block",0.018,0.41,867,220,4,0.0,0,0.0
+mcts,normal,42,reached,10.482,9.537,3.356,55,12,3,"false_info,block,false_info",0.673,12.24,52597,0,27,93.4,19,0.583
+minimax,heavy_traffic,42,reached,11.603,10.111,3.442,44,5,3,"false_info,block,block",0.025,0.57,1340,0,4,0.0,0,0.0
+alphabeta,heavy_traffic,42,reached,11.603,10.111,3.442,44,5,3,"false_info,block,block",0.02,0.45,841,197,4,0.0,0,0.0
+mcts,heavy_traffic,42,reached,16.161,10.111,5.132,65,14,3,"false_info,block,block",0.659,10.14,59011,0,30,91.3,20,0.515
+minimax,heavy_rain,42,reached,18.389,12.745,4.539,57,3,3,"block,block,block",0.023,0.4,1208,0,4,0.0,0,0.0
+alphabeta,heavy_rain,42,reached,18.389,12.745,4.539,57,3,3,"block,block,block",0.015,0.27,876,120,4,0.0,0,0.0
+mcts,heavy_rain,42,reached,19.872,12.745,4.984,64,12,3,"block,block,block",0.649,10.15,60568,0,26,93.8,16,0.576
+minimax,false_info,42,reached,10.374,9.537,3.154,43,10,3,"false_info,false_info,false_info",0.077,1.78,4705,0,4,0.0,0,0.0
+alphabeta,false_info,42,reached,10.374,9.537,3.154,43,10,3,"false_info,false_info,false_info",0.047,1.09,2030,813,4,0.0,0,0.0
+mcts,false_info,42,reached,10.609,9.537,3.394,51,11,3,"false_info,false_info,false_info",0.865,16.96,48714,0,27,93.0,17,0.602

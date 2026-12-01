@@ -3,7 +3,8 @@ FASTAPI BACKEND SERVER FOR DHAKA AI SMART ROUTER
 REST API for the real OpenStreetMap road graph of Dhaka (~40k intersections):
 snapping map clicks to roads, the 7 AI search algorithms, and live road conditions
 (jam / flood / rally / construction / closure) set by clicking roads on the map,
-and the emergency dispatcher (which fire / ambulance / police units go to which incident).
+and the emergency dispatcher (which fire / ambulance / police units go to which incident),
+and Lab 3: adversarial routing (Minimax / Alpha-Beta / MCTS vs a Disruption Agent).
 Also serves the static frontend.
 """
 
@@ -24,6 +25,7 @@ from backend.algorithms import RoutingAlgorithms
 from backend.route_geometry import build_search_graph, build_route_coordinates, turn_by_turn, endpoint_blocked
 from backend.dispatch import (StationRegistry, plan_dispatch, INCIDENT_TYPES, SERVICES, SERVICE_LABELS,
                               DEFAULT_UNITS, MAX_UNITS_PER_NEED)
+from backend import adversarial
 
 # 1. Load graph & cost engine (once, at start-up)
 graph = ROAD_GRAPH
@@ -370,6 +372,106 @@ def dispatch_plan(req: DispatchRequest):
                 raise HTTPException(status_code=400, detail="An incident needs at least one unit")
     return plan_dispatch(graph, cost_engine, stations, [i.model_dump() for i in req.incidents],
                          req.strategy or "optimal", bool(req.trace))
+
+
+# --- Lab 3: adversarial routing ---
+class AdversarialRequest(BaseModel):
+    start: MapPoint
+    goal: MapPoint
+    algorithm: Optional[str] = "alphabeta"      # minimax / alphabeta / mcts
+    scenario: Optional[str] = "normal"          # normal / heavy_traffic / heavy_rain / false_info
+    seed: int = Field(42, ge=0, le=10 ** 6)
+    depth: Optional[int] = Field(None, ge=1, le=6)
+    rollouts: Optional[int] = Field(None, ge=10, le=500)
+    budget: Optional[int] = Field(None, ge=0, le=6)
+    disruption: Optional[str] = None            # adversarial / random
+    depths: Optional[List[int]] = None          # pruning test only
+
+
+_adversarial_service: Optional[adversarial.AdversarialService] = None
+_adversarial_init = threading.Lock()
+
+
+def adversarial_service() -> adversarial.AdversarialService:
+    """Built on the first Lab 3 request (about 1.5 s), so the Lab 2 app still starts instantly."""
+    global _adversarial_service
+    with _adversarial_init:
+        if _adversarial_service is None:
+            _adversarial_service = adversarial.AdversarialService(graph)
+    return _adversarial_service
+
+
+def lab2_road_incidents() -> List[str]:
+    """Roads changed in the Lab 2 map: they are part of the TRUE world in Lab 3 too."""
+    with ENGINE_LOCK:
+        return sorted(cost_engine.modified)
+
+
+def _adversarial_call(fn):
+    try:
+        return fn()
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+
+def _options(req: AdversarialRequest) -> Dict[str, Any]:
+    return {"depth": req.depth, "rollouts": req.rollouts, "budget": req.budget, "disruption": req.disruption}
+
+
+@app.get("/api/adversarial/config")
+def adversarial_config():
+    cfg = adversarial.CONFIG
+    return {
+        "algorithms": [{"key": "minimax", "label": "Minimax"}, {"key": "alphabeta", "label": "Alpha-Beta pruning"},
+                       {"key": "mcts", "label": "MCTS (UCT)"}],
+        "scenarios": [{"key": "normal", "label": "Normal"}, {"key": "heavy_traffic", "label": "Heavy traffic"},
+                      {"key": "heavy_rain", "label": "Heavy rainfall"}, {"key": "false_info", "label": "False information"}],
+        "defaults": {k: cfg[k] for k in ("depth", "rollouts", "budget", "disruption_mode", "disruption_cooldown",
+                                         "top_k", "candidate_m", "seed")},
+        "weights": {k: cfg[k] for k in ("alpha", "beta", "gamma", "delta", "safety_threshold", "safety_hard_penalty")},
+    }
+
+
+@app.post("/api/adversarial/run")
+def adversarial_run(req: AdversarialRequest):
+    """One episode: the Coordinator searches every move while the Disruption Agent strikes."""
+    svc = adversarial_service()
+    return _adversarial_call(lambda: svc.run((req.start.lat, req.start.lng), (req.goal.lat, req.goal.lng),
+                                             req.algorithm, req.scenario, req.seed, lab2_road_incidents(),
+                                             _options(req)))
+
+
+@app.post("/api/adversarial/compare")
+def adversarial_compare(req: AdversarialRequest):
+    """Every algorithm x every scenario with the same seed, start and goal."""
+    svc = adversarial_service()
+    return _adversarial_call(lambda: svc.compare((req.start.lat, req.start.lng), (req.goal.lat, req.goal.lng),
+                                                 req.seed, lab2_road_incidents(), _options(req)))
+
+
+@app.post("/api/adversarial/pruning")
+def adversarial_pruning(req: AdversarialRequest):
+    """Minimax vs Alpha-Beta at several depths on the start state (same value and move is checked)."""
+    svc = adversarial_service()
+    return _adversarial_call(lambda: svc.pruning((req.start.lat, req.start.lng), (req.goal.lat, req.goal.lng),
+                                                 req.scenario or "normal", req.depths or [2, 3, 4, 5, 6],
+                                                 lab2_road_incidents()))
+
+
+@app.get("/api/adversarial/attributes")
+def adversarial_attributes(scenario: str = "normal", south: float = Query(...), west: float = Query(...),
+                           north: float = Query(...), east: float = Query(...)):
+    """Congestion / waterlogging / safety of the roads in the visible area (for the map layers)."""
+    if scenario not in adversarial.SCENARIOS:
+        raise HTTPException(status_code=400, detail=f"Unknown scenario: {scenario}")
+    svc = adversarial_service()
+    return svc.attributes_in_bbox(scenario, (south, west, north, east), lab2_road_incidents())
+
+
+@app.get("/api/adversarial/nearest-hospital")
+def adversarial_nearest_hospital(lat: float, lng: float):
+    svc = adversarial_service()
+    return _adversarial_call(lambda: svc.nearest_hospital(lat, lng))
 
 
 # --- Mount Static Frontend ---

@@ -1,6 +1,15 @@
-# Run the app
+# Run the app (Lab 2 + Lab 3 live UI): python3 run.py
 fastapi
 uvicorn
 
 # Only for rebuilding the data files (scripts/build_osm_graph.py, scripts/build_facilities.py)
 requests
+
+# Lab 3 experiments, figures and report (scripts/lab3_experiments.py, started by ./start.sh)
+matplotlib>=3.7,<4
+numpy>=1.24,<3
+pandas>=2.0,<3
+folium>=0.15,<1
+tabulate>=0.9,<1
+pillow>=10.0,<13
+reportlab>=4.0,<5

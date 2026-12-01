@@ -17,7 +17,8 @@ Dhaka-Route-Finder/
 │   ├── graph_data.py                 # Loads the graph, grid index for click-snapping, Haversine
 │   ├── route_geometry.py             # Virtual start/target nodes, route polyline, turn-by-turn
 │   ├── cost_engine.py                # Edge cost: travel time, jams, floods, rallies, crime, vehicles
-│   ├── algorithms.py                 # The 7 search algorithms
+│   ├── algorithms.py                 # The 7 search algorithms + Lab 3: Minimax, Alpha-Beta, MCTS
+│   ├── adversarial.py                # Lab 3: attributes, scenarios, cost, TRUE/PERCEIVED overlays, game, simulation
 │   ├── dispatch.py                   # Emergency dispatch: search from the incident + unit assignment
 │   ├── data/dhaka_facilities.json    # Fire stations, hospitals, police stations (OpenStreetMap)
 │   └── main.py                       # REST API + serves the frontend
@@ -33,6 +34,7 @@ Dhaka-Route-Finder/
 │       ├── drive.js                  # Vehicle driving animation along the route
 │       ├── graph_overlay.js          # Show the graph's nodes & edges on the map
 │       ├── dispatch.js               # Emergency Dispatch mode: incidents, stations, unit animation
+│       ├── adversarial.js            # Lab 3 mode: plays an adversarial episode on the map
 │       ├── map.js                    # Leaflet map, tile styles, drawing layers
 │       ├── ui.js                     # Toasts, sound, "⋯" menu
 │       ├── api_client.js             # Calls the Python backend
@@ -41,7 +43,13 @@ Dhaka-Route-Finder/
 ├── scripts/                          # 🛠️ One-time tools (not used while the app runs)
 │   ├── build_osm_graph.py            # Downloads OSM roads (Overpass API) and builds the graph file
 │   ├── build_facilities.py           # Downloads + cleans fire stations, hospitals, police stations
-│   └── dispatch_experiment.py        # Greedy vs optimal dispatch on random cases (offline)
+│   ├── dispatch_experiment.py        # Greedy vs optimal dispatch on random cases (offline)
+│   ├── lab3_experiments.py           # Lab 3 experiments + CLI (tables, CSV)
+│   ├── lab3_figures.py               # Lab 3 screenshots, GIF, folium map
+│   └── lab3_report.py                # Lab 3 report PDF
+├── tests/test_adversarial.py         # Lab 3 unit tests (tiny hand-made graph)
+├── results/                          # Lab 3 output: CSVs, figures, GIF, HTML map, report
+├── start.sh                          # Lab 3: experiments + figures + report, then the web app
 ├── run.py                            # Single-command launcher (FastAPI + browser)
 ├── requirements.txt                  # Python packages
 └── README.md
@@ -211,6 +219,50 @@ short) and the routes in red (fire), green (ambulance) and blue (police).
 
 ---
 
+## ♟️ Lab 3: Adversarial Routing (backend/adversarial.py)
+
+The ambulance (**Emergency Coordinator, MAX**) drives Start → Destination while a **Disruption
+Agent (MIN)** jams, floods or blocks the road ahead, or spreads **false information** (a bad road
+reported as clear). Every move is decided by **Minimax**, **Alpha-Beta pruning** or **MCTS (UCT)**
+(Lab 3 section of `backend/algorithms.py`; the algorithms only see an abstract `Game` interface).
+
+```
+edge_cost = length_km × (1 + 1.5·congestion + 2.0·waterlogging + 3.0·damage + 1.0·(1 − safety))
+          + length_km × 2.0    if safety < 0.2        (hard penalty)
+          = ∞                  if blocked
+utility(MAX) = −(cost already travelled + h(node)),  h = remaining cost under the PERCEIVED state
+```
+
+* **Two layers**: the Coordinator plans with the PERCEIVED attributes, pays the TRUE ones. Real
+  disruptions change both; false information changes only the perceived layer. Arriving at a
+  junction reveals the truth about its roads; a changed best plan is a **re-route**.
+* **MAX** moves to one of the top-4 unvisited neighbours; **MIN** acts on the first 3 roads of
+  MAX's plan (congestion, waterlogging, block if the hospital stays reachable, false info on a bad
+  road next to the plan). Budget 3, cooldown 5 steps (the same rule in the search tree and the world).
+* **h(n)**: one Dijkstra from the hospital per scenario, then A* with an admissible, consistent bound
+  for every overlay, never through visited junctions; cached. The graph is never copied.
+* **Scenarios**: normal, heavy traffic, heavy rainfall, false information. Attributes are seeded and
+  spatially realistic (busy hubs, low-lying waterlogging hotspots, road-class safety rule).
+* Roads you block, flood or jam in the normal map are part of the TRUE world in Lab 3 too.
+
+**In the app**: click **♟️ Adversarial (Lab 3)**, click Start and Destination (or **🏥 Nearest
+hospital**). The episode plays on the map: 🚑 drives, ⛔ 🚗 🌊 ❓ disruptions appear, yellow dots
+are re-routes, orange dashes = the current plan. **📊 Compare all** runs 3 algorithms × 4 scenarios;
+**✂️ Pruning test** compares Minimax and Alpha-Beta at depths 2–6 (same value and move is checked);
+**Show congestion & waterlogging** colours the roads of the chosen scenario.
+
+**Assignment deliverables** (same backend code): `./start.sh` installs the packages into a local
+virtual environment `.venv` (Homebrew Python refuses system-wide installs, PEP 668), runs
+`scripts/lab3_experiments.py` (all algorithms × scenarios, Alpha-Beta = Minimax check, pruning vs
+depth, MCTS 50/100/200 rollouts × 5 seeds, scalability on 200/500/3,000-node pieces of the graph)
+and writes `results/`: CSVs, `figures/01..04_*.png`, `rerouting_animation.gif`,
+`interactive_map.html` and `Report_<roll>.pdf`; then it opens the web app (skip with `--no-gui`).
+Options: `--mode {demo,full,scalability}`, `--algo`, `--scenario`, `--depth`, `--rollouts`, `--seed`,
+`--disruption {adversarial,random}`. Put your roll number in `CONFIG["roll_number"]`
+(`backend/adversarial.py`). Unit tests: `python3 -m unittest discover -s tests -v`.
+
+---
+
 ## 🖱️ How to Use
 
 1. Click the map → **Start** (snapped to the nearest road). Click again → **Destination**; the route runs.
@@ -222,6 +274,8 @@ short) and the routes in red (fire), green (ambulance) and blue (police).
 7. **🚨 Emergency Dispatch**: pick what happened, tick the services it needs (**Send to it**),
    click the map (several times for several incidents), compare Greedy and Optimal, then
    **🚨 Send units** (or **🚨 Send** on one card). **✓ Resolve** frees the units.
+8. **♟️ Adversarial (Lab 3)**: click Start and Destination; watch Minimax / Alpha-Beta / MCTS
+   play the trip against the Disruption Agent (see the Lab 3 section above).
 
 ---
 
@@ -243,6 +297,12 @@ short) and the routes in red (fire), green (ambulance) and blue (police).
 | DELETE | `/api/dispatch/stations/{id}` | remove a station |
 | POST | `/api/dispatch/stations/reset` | back to the OpenStreetMap stations |
 | POST | `/api/dispatch/plan` | decide which free units go to the open needs (optional `needs` per incident; `locked` units stay) |
+| GET | `/api/adversarial/config` | Lab 3 algorithms, scenarios, defaults, cost weights |
+| POST | `/api/adversarial/run` | one adversarial episode (every step, plan, disruption, re-route, search stats) |
+| POST | `/api/adversarial/compare` | every algorithm × every scenario, same seed |
+| POST | `/api/adversarial/pruning` | Minimax vs Alpha-Beta at several depths |
+| GET | `/api/adversarial/attributes?scenario&south&west&north&east` | congestion / waterlogging / safety of visible roads |
+| GET | `/api/adversarial/nearest-hospital?lat&lng` | hospital nearest to a point |
 
 FastAPI answers requests in parallel threads, but there is one cost engine whose settings (vehicle,
 cost mode) change per request. Requests that use it therefore run one at a time (`ENGINE_LOCK` in

@@ -112,6 +112,31 @@ export class BackendApiClient {
     });
     return this._request("GET", `/api/graph/edges?${q.toString()}`);
   }
+
+  // --- Lab 3: adversarial routing ---
+  // req: { start, goal, algorithm, scenario, depth, rollouts, disruption, budget, seed }
+  adversarialRun(req) {
+    return this._request("POST", "/api/adversarial/run", req);
+  }
+
+  adversarialCompare(req) {
+    return this._request("POST", "/api/adversarial/compare", req);
+  }
+
+  adversarialPruning(req) {
+    return this._request("POST", "/api/adversarial/pruning", req);
+  }
+
+  adversarialAttributes(scenario, bounds) {
+    const q = new URLSearchParams({
+      scenario, south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast()
+    });
+    return this._request("GET", `/api/adversarial/attributes?${q.toString()}`);
+  }
+
+  adversarialNearestHospital(lat, lng) {
+    return this._request("GET", `/api/adversarial/nearest-hospital?${new URLSearchParams({ lat, lng }).toString()}`);
+  }
 }
 
 // The one API client every module imports

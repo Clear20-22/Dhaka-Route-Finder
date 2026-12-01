@@ -39,7 +39,9 @@ const routeLayer = L.layerGroup();
 const incidentLayer = L.layerGroup();
 const unitLayer = L.layerGroup();
 
-const SCREEN_MS_PER_MIN = 400;   // a unit 5 min away takes 2 s on screen
+const SCREEN_MS_PER_MIN = 1500;  // a unit 5 min away takes 7.5 s on screen
+const DRIVE_MIN_MS = 3000;       // even a unit right next door is seen driving
+const DRIVE_MAX_MS = 20000;
 
 const d = {
   config: null,
@@ -381,6 +383,12 @@ function sendUnits(onlyId = null) {
   });
   if (!count) return;
   soundClick();
+  // Keep the units that now start driving in view (with their incidents)
+  const scene = [];
+  d.incidents.forEach(inc => inc.units.forEach(u => {
+    if (!u.arrived && !moving.has(u.key) && u.route) scene.push([inc.lat, inc.lng], ...u.route);
+  }));
+  focusOn(scene);
   showToast(`🚨 ${units} unit${units === 1 ? "" : "s"} sent to ${count} incident${count === 1 ? "" : "s"} — ` +
     `they stay there until it is resolved`, "ok");
   startPendingDrives();
@@ -446,7 +454,11 @@ async function replan({ waves = true } = {}) {
   // Routes already on the map are drawn at once; new ones (planned, or just sent) grow from the station
   const growing = drawRoutes(x => x.planned || (!x.u.arrived && !moving.has(x.u.key)));
   showing = true;
-  if (waves) await animateWaves(plan, token);
+  if (waves) {
+    await focusOn(sceneOf(plan));   // zoom in first, otherwise the wave is a dot on the city map
+    if (token !== d.token) return;
+    await animateWaves(plan, token);
+  }
   if (token !== d.token) return;
   startPendingDrives();
   await revealRoutes(growing, token);
@@ -454,6 +466,38 @@ async function replan({ waves = true } = {}) {
   showing = false;
   if (waves && plan.totals.unitsMissing > 0) soundWarn();
   idlePhase();
+}
+
+// The map follows the action: the incidents, the roads the search touched and the routes found
+function sceneOf(plan) {
+  const pts = d.incidents.map(i => [i.lat, i.lng]);
+  plan.incidents.forEach(p => (p.trace || []).forEach(t => pts.push([t[0][0], t[0][1]], [t[0][2], t[0][3]])));
+  routeItems().forEach(x => pts.push(...x.u.route));
+  return pts;
+}
+
+// Zoom / pan so that `pts` fill the part of the map the panel does not cover. Resolves when the
+// map has stopped moving (or at once, when the scene is already well in view).
+function focusOn(pts) {
+  return new Promise(resolve => {
+    if (!pts.length) return resolve();
+    const bounds = L.latLngBounds(pts);
+    const box = map.getContainer().getBoundingClientRect();
+    const pr = panel.getBoundingClientRect();
+    const panelLeft = !panel.classList.contains("hidden") && pr.width > 0 && pr.right < box.left + box.width / 2;
+    const tl = L.point(panelLeft ? pr.right - box.left + 30 : 50, 70);
+    const br = L.point(50, 50);
+    const zoom = Math.min(16, map.getBoundsZoom(bounds, false, tl.add(br)));
+    const visible = L.latLngBounds(
+      map.containerPointToLatLng(tl),
+      map.containerPointToLatLng(L.point(box.width, box.height).subtract(br)));
+    if (visible.contains(bounds) && zoom - map.getZoom() < 1.5) return resolve();
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    map.once("moveend", finish);
+    setTimeout(finish, 1500);
+    map.fitBounds(bounds, { paddingTopLeft: tl, paddingBottomRight: br, maxZoom: 16, animate: true, duration: 0.8 });
+  });
 }
 
 // 1. The search: a wave from every incident (or, when units are short, from every free station)
@@ -467,7 +511,9 @@ function animateWaves(plan, token) {
     setPhase(plan.stationTraces
       ? "🔎 Fewer free units than needed: the search also starts from every free station…"
       : "🔎 Searching outwards from each incident for the nearest free stations…");
-    const durationMs = 1800;
+    // Bigger searches get a little more time, so the wave can be followed by eye
+    const biggest = Math.max(...waveSets.map(w => w.lines.length));
+    const durationMs = Math.min(4500, Math.max(2500, biggest * 3));
     const t0 = performance.now();
     const drawn = waveSets.map(() => 0);
 
@@ -479,7 +525,7 @@ function animateWaves(plan, token) {
         if (upTo > drawn[k]) {
           waveLayer.addLayer(L.polyline(w.lines.slice(drawn[k], upTo), {
             pane: "searchPane", renderer: beamRenderer, interactive: false,
-            color: w.color, weight: 2, opacity: 0.5
+            color: w.color, weight: 3.5, opacity: 0.75, lineCap: "round"
           }));
           drawn[k] = upTo;
         }
@@ -561,7 +607,7 @@ function startDrive(u) {
     zIndexOffset: 2000, interactive: false
   });
   unitLayer.addLayer(marker);
-  const ms = Math.min(12000, Math.max(500, u.etaMin * SCREEN_MS_PER_MIN));
+  const ms = Math.min(DRIVE_MAX_MS, Math.max(DRIVE_MIN_MS, u.etaMin * SCREEN_MS_PER_MIN));
   moving.set(u.key, { u, pts, cum, marker, t0: performance.now(), ms, seg: 0 });
   if (!driving) { driving = true; requestAnimationFrame(driveFrame); }
 }
@@ -605,6 +651,7 @@ function driveFrame(now) {
   });
   if (arrived) renderPanel();
   if (moving.size) {
+    if (!showing) drivePhase(now);
     requestAnimationFrame(driveFrame);
   } else {
     driving = false;
@@ -621,11 +668,23 @@ function setPhase(text) {
   el.classList.toggle("hidden", !text);
 }
 
+// While units drive: a live countdown in real (simulated) minutes to the next arrival
+function drivePhase(now) {
+  let next = Infinity, n = 0;
+  moving.forEach(m => {
+    const p = Math.max(0, Math.min(1, (now - m.t0) / m.ms));
+    next = Math.min(next, m.u.etaMin * (1 - p));
+    n += m.u.units;
+  });
+  setPhase(`🚨 ${n} unit${n === 1 ? "" : "s"} on the way · next arrives in ${next.toFixed(1)} min ` +
+    `(simulated time)`);
+}
+
 // What is going on, when no animation is talking
 function idlePhase() {
   if (showing) return;
   const waiting = waitingUnits();
-  if (moving.size) setPhase("🚨 Units on the way — screen speed follows the real arrival times");
+  if (moving.size) drivePhase(performance.now());
   else if (d.incidents.some(i => !i.sent)) setPhase("📝 Dashed routes are only a plan — press 🚨 Send units to send them");
   else if (waiting) setPhase(`⏳ ${waiting} unit${waiting === 1 ? "" : "s"} waiting — sent automatically as soon as one is free`);
   else if (d.incidents.length) setPhase("✅ Every unit that was sent has arrived");

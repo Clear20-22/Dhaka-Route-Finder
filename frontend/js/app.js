@@ -13,6 +13,7 @@
  *   compare.js       all-7 comparison       drive.js         vehicle animation
  *   graph_overlay.js show nodes & edges     utils.js         small helpers
  *   dispatch.js      emergency dispatch (fire / ambulance / police units to incidents)
+ *   adversarial.js   Lab 3: Minimax / Alpha-Beta / MCTS ambulance vs a Disruption Agent
  */
 import { state } from "./state.js";
 import { apiClient } from "./api_client.js";
@@ -25,6 +26,7 @@ import { initCompare } from "./compare.js";
 import { initDrive } from "./drive.js";
 import { initGraphOverlay } from "./graph_overlay.js";
 import { initDispatch, handleDispatchClick } from "./dispatch.js";
+import { initAdversarial, adversarialPointsChanged, leaveAdversarial } from "./adversarial.js";
 
 window.__dhakaAppStarted = true;   // checked by index.html: shows a message if the app failed to load
 
@@ -91,7 +93,7 @@ function setStartLocation(p) {
   showToast(`🟢 Start: ${p.roadName}${farFromRoadNote(p)} — now click the Destination`, "info");
 }
 
-function setDestLocation(p) {
+function setDestLocation(p, quiet = false) {
   if (state.start && haversineKm(state.start.lat, state.start.lng, p.lat, p.lng) * 1000 < 20) {
     showToast("⚠️ Destination is too close to Start! Click a different location", "warn");
     return false;
@@ -100,7 +102,7 @@ function setDestLocation(p) {
   placeMarkers();
   if (destMarker) destMarker.openTooltip();
   updatePillDisplay();
-  showToast(`🔴 Destination: ${p.roadName}${farFromRoadNote(p)} — computing route...`, "ok");
+  if (!quiet) showToast(`🔴 Destination: ${p.roadName}${farFromRoadNote(p)} — computing route...`, "ok");
   return true;
 }
 
@@ -133,6 +135,17 @@ async function handleMapPointClick(lat, lng) {
   // Block-roads mode: a click opens the incident card for the clicked road
   if (state.troubleMode) {
     openQuickTroubleCard(p.edge);
+    return;
+  }
+
+  // Lab 3: the same two clicks, but the Destination starts an adversarial episode instead
+  if (state.adversarialMode) {
+    if (!state.start || state.dest) {
+      setStartLocation(p);
+      adversarialPointsChanged();
+    } else if (setDestLocation(p, true)) {
+      adversarialPointsChanged(true);
+    }
     return;
   }
 
@@ -243,6 +256,7 @@ function initControls() {
     soundClick();
     if (state.emergencyMode) document.getElementById("dp-clear").click();   // clears the incidents
     else clearRoute();
+    if (state.adversarialMode) adversarialPointsChanged();
   });
 
   // Run buttons show the chosen algorithm, e.g. "▶ Run A*"
@@ -288,5 +302,12 @@ initIncidents();
 initCompare();
 initDrive();
 initGraphOverlay();
-initDispatch({ onEnter: () => clearRoute(true) });
+initDispatch({ onEnter: () => { leaveAdversarial(); clearRoute(true); } });
+initAdversarial({
+  onEnter: () => { stopRun(); clearVisualization(); },   // keep Start / Destination, drop the Lab 2 route
+  setDestinationAt: async (lat, lng) => {
+    const p = await snapClick(lat, lng);
+    if (p && setDestLocation(p, true)) adversarialPointsChanged(true);
+  }
+});
 connectBackend();

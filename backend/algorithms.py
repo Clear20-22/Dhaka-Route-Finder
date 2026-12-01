@@ -8,6 +8,7 @@ Run on the real OpenStreetMap road graph of Dhaka (~40k intersections):
 5. A* Search (A-Star)
 6. Bidirectional Search
 7. Iterative Deepening Search (IDS / IDDFS)
+LAB 3 (two players, at the end of this file): Minimax, Alpha-Beta pruning, Monte Carlo Tree Search (UCT)
 
 Notes for the big graph:
 - parent[n] = (previous node, edge id). Two intersections can be joined by more than one
@@ -22,8 +23,12 @@ Notes for the big graph:
 """
 
 import heapq
+import math
+import random
 import time
+from abc import ABC, abstractmethod
 from collections import deque
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 INF = float("inf")
@@ -546,3 +551,316 @@ class RoutingAlgorithms:
             self.run_bfs(start, target),
             self.run_dfs(start, target),
         ]
+
+
+# ##########################################################################################
+# LAB 3 — ADVERSARIAL SEARCH: Minimax, Alpha-Beta pruning and Monte Carlo Tree Search (UCT)
+#
+# Every algorithm below talks ONLY to the abstract `Game` interface. None of them knows about
+# roads or Dhaka, so the same code runs on the real road game (backend/adversarial.py) and on
+# the tiny hand-made game of the unit tests (tests/test_adversarial.py).
+#
+# Conventions
+#   * Two players: MAX (the Emergency Coordinator) and MIN (the Disruption Agent).
+#   * game.evaluate(state) is ALWAYS the utility from MAX's point of view (higher = better for MAX).
+#   * One "ply" = one move by one player. `depth` arguments are counted in plies.
+#   * game.get_actions(state) returns the moves already ordered best-first for the player to move.
+#     Minimax and Alpha-Beta use the SAME list, so they search the same tree; only Alpha-Beta
+#     profits from the ordering (good moves first -> early cut-offs).
+# ##########################################################################################
+MAX = "MAX"
+MIN = "MIN"
+
+
+class SearchTimeout(Exception):
+    """Raised when a search passes its deadline (the experiment records the run as 'timeout')."""
+
+
+# ==========================================================================================
+# 0. SHARED DESIGN: the game interface and the result record
+# ==========================================================================================
+class Game(ABC):
+    """What a two-player, alternating-turn, zero-sum game must provide to the search algorithms."""
+
+    @abstractmethod
+    def current_player(self, state: Any) -> str:
+        """MAX or MIN: who moves in `state`."""
+
+    @abstractmethod
+    def get_actions(self, state: Any) -> List[Any]:
+        """Legal moves of the player to move, ordered best-first (by a cheap heuristic)."""
+
+    @abstractmethod
+    def apply(self, state: Any, action: Any) -> Any:
+        """The state after `action` (a NEW state object; the old one is never changed)."""
+
+    @abstractmethod
+    def is_terminal(self, state: Any) -> bool:
+        """Game over: goal reached, dead end, or step limit."""
+
+    @abstractmethod
+    def evaluate(self, state: Any) -> float:
+        """Utility for MAX: exact at terminal states, an estimate at the depth limit."""
+
+    # --- used only by MCTS ---
+    @abstractmethod
+    def rollout_action(self, state: Any, rng: random.Random) -> Any:
+        """The cheap, randomised move a rollout (simulation) plays in `state`."""
+
+    @abstractmethod
+    def reward(self, state: Any, root: Any) -> float:
+        """evaluate(state) squeezed into [0, 1] (1 = best for MAX), relative to the search root."""
+
+
+@dataclass
+class SearchResult:
+    """What every algorithm returns (MCTS also fills the tree statistics)."""
+    algorithm: str
+    best_action: Any
+    value: float                    # minimax value (MAX's utility) / MCTS: mean reward of the chosen child
+    nodes_visited: int              # game states the algorithm generated and looked at
+    nodes_pruned: int               # Alpha-Beta: child branches skipped by a cut-off (0 for the others)
+    max_depth_reached: int          # deepest ply reached (MCTS: tree depth or rollout depth, whichever is deeper)
+    time_sec: float
+    # --- MCTS only ---
+    n_simulations: int = 0
+    tree_size: int = 0              # nodes stored in the search tree (root included)
+    nodes_per_depth: Dict[int, int] = field(default_factory=dict)   # layer expansion: nodes created per depth
+    max_tree_depth: int = 0
+    avg_rollout_reward: float = 0.0
+
+
+class _Counter:
+    """Counts visited nodes, the deepest ply, and checks the deadline every few hundred nodes."""
+
+    def __init__(self, deadline: Optional[float]):
+        self.visited = 0
+        self.pruned = 0
+        self.max_depth = 0
+        self.deadline = deadline
+
+    def visit(self, ply: int) -> None:
+        self.visited += 1
+        if ply > self.max_depth:
+            self.max_depth = ply
+        # time.perf_counter() is cheap, but not free: look at the clock every 256 nodes only
+        if self.deadline is not None and (self.visited & 255) == 0 and time.perf_counter() > self.deadline:
+            raise SearchTimeout()
+
+
+# ==========================================================================================
+# 1. MINIMAX (depth-limited)
+# ==========================================================================================
+def minimax(game: Game, state: Any, depth: int, deadline: Optional[float] = None) -> SearchResult:
+    """
+    Plain depth-limited minimax: MAX takes the child with the highest value, MIN the lowest.
+    It looks at EVERY node of the tree up to `depth` plies, so its node count is the
+    yard-stick Alpha-Beta is compared with.
+    """
+    t0 = time.perf_counter()
+    count = _Counter(deadline)
+
+    def value(s: Any, d: int, ply: int) -> float:
+        count.visit(ply)
+        if d == 0 or game.is_terminal(s):
+            return game.evaluate(s)
+        actions = game.get_actions(s)
+        if not actions:                         # nobody can move: score the position as it is
+            return game.evaluate(s)
+        children = (value(game.apply(s, a), d - 1, ply + 1) for a in actions)
+        return max(children) if game.current_player(s) == MAX else min(children)
+
+    best_action, best_value = _choose_root_move(game, state, lambda child: value(child, depth - 1, 1), count)
+    return SearchResult("minimax", best_action, best_value, count.visited, 0, count.max_depth,
+                        time.perf_counter() - t0)
+
+
+def _choose_root_move(game: Game, state: Any, child_value, count: _Counter):
+    """
+    Root of the search: try the moves in order and keep the first STRICTLY better one
+    (higher for MAX, lower for MIN). The strict comparison makes ties resolve to the earliest
+    move, identically in Minimax and Alpha-Beta.
+    """
+    count.visit(0)
+    maximizing = game.current_player(state) == MAX
+    best_action, best_value = None, (-INF if maximizing else INF)
+    for action in game.get_actions(state):
+        v = child_value(game.apply(state, action))
+        if (v > best_value) if maximizing else (v < best_value):
+            best_action, best_value = action, v
+    if best_action is None:                     # no legal move at the root (dead end)
+        best_value = game.evaluate(state)
+    return best_action, best_value
+
+
+# ==========================================================================================
+# 2. ALPHA-BETA PRUNING
+# ==========================================================================================
+def alphabeta(game: Game, state: Any, depth: int, deadline: Optional[float] = None) -> SearchResult:
+    """
+    Minimax with alpha-beta pruning. Same evaluation, same (ordered) action lists as `minimax`,
+    so it returns exactly the same value and the same move — it just skips branches that cannot
+    change the decision.
+      alpha = the best value MAX is already sure of on the path to the root
+      beta  = the best value MIN is already sure of on the path to the root
+    When alpha >= beta the remaining siblings cannot matter and are cut off.
+
+    nodes_pruned (definition used in the code and the report): the number of CHILD BRANCHES that
+    were never entered because of an alpha or beta cut-off (each skipped child counts once, no
+    matter how big the subtree below it would have been).
+    """
+    t0 = time.perf_counter()
+    count = _Counter(deadline)
+
+    def value(s: Any, d: int, ply: int, alpha: float, beta: float) -> float:
+        count.visit(ply)
+        if d == 0 or game.is_terminal(s):
+            return game.evaluate(s)
+        actions = game.get_actions(s)
+        if not actions:
+            return game.evaluate(s)
+        if game.current_player(s) == MAX:
+            best = -INF
+            for i, a in enumerate(actions):
+                best = max(best, value(game.apply(s, a), d - 1, ply + 1, alpha, beta))
+                if best >= beta:                      # MIN above will never allow this: beta cut-off
+                    count.pruned += len(actions) - i - 1
+                    return best
+                alpha = max(alpha, best)
+            return best
+        best = INF
+        for i, a in enumerate(actions):
+            best = min(best, value(game.apply(s, a), d - 1, ply + 1, alpha, beta))
+            if best <= alpha:                         # MAX above already has something better: alpha cut-off
+                count.pruned += len(actions) - i - 1
+                return best
+            beta = min(beta, best)
+        return best
+
+    # At the root, alpha (MAX root) or beta (MIN root) tightens with every better move found
+    window = {"alpha": -INF, "beta": INF}
+    root_is_max = game.current_player(state) == MAX
+
+    def root_child(child: Any) -> float:
+        v = value(child, depth - 1, 1, window["alpha"], window["beta"])
+        if root_is_max:
+            window["alpha"] = max(window["alpha"], v)
+        else:
+            window["beta"] = min(window["beta"], v)
+        return v
+
+    best_action, best_value = _choose_root_move(game, state, root_child, count)
+    return SearchResult("alphabeta", best_action, best_value, count.visited, count.pruned,
+                        count.max_depth, time.perf_counter() - t0)
+
+
+# ==========================================================================================
+# 3. MONTE CARLO TREE SEARCH (two-player UCT)
+# ==========================================================================================
+@dataclass(eq=False)
+class MCTSNode:
+    state: Any
+    parent: Optional["MCTSNode"]
+    action: Any                      # the move that led here from the parent
+    player: str                      # who moves in THIS node's state
+    depth: int
+    untried: List[Any]
+    children: List["MCTSNode"] = field(default_factory=list)
+    visits: int = 0
+    total_reward: float = 0.0        # sum of rewards, always from MAX's point of view, each in [0, 1]
+
+    def mean(self) -> float:
+        return self.total_reward / self.visits if self.visits else 0.0
+
+
+def uct_score(child: MCTSNode, parent_visits: int, c: float, chooser: str) -> float:
+    """
+    UCT = exploitation + exploration = mean + C * sqrt( ln(N_parent) / n_child ).
+    Rewards are stored for MAX, so at a MIN node the chooser maximises (1 - mean) instead.
+    """
+    exploit = child.mean() if chooser == MAX else 1.0 - child.mean()
+    return exploit + c * math.sqrt(math.log(parent_visits) / child.visits)
+
+
+def mcts(game: Game, state: Any, n_simulations: int = 100, c: float = math.sqrt(2),
+         rollout_depth: int = 10, seed: int = 0, deadline: Optional[float] = None) -> SearchResult:
+    """
+    UCT Monte Carlo Tree Search. Each simulation runs the four phases:
+      1. selection        - walk down the tree by UCT while nodes are fully expanded
+      2. expansion        - add ONE untried move as a new child
+      3. rollout          - play cheap random-ish moves from it (game.rollout_action) up to
+                            `rollout_depth` plies, then score with game.reward (in [0, 1])
+      4. backpropagation  - add the reward to every node on the path back to the root
+    Final decision: the most-visited child of the root (robust against lucky rollouts).
+    """
+    t0 = time.perf_counter()
+    rng = random.Random(seed)
+    root = MCTSNode(state, None, None, game.current_player(state), 0, list(game.get_actions(state)))
+    stats = {"generated": 1, "max_rollout_ply": 0, "reward_sum": 0.0}
+    nodes_per_depth: Dict[int, int] = {0: 1}
+
+    for _ in range(n_simulations):
+        if deadline is not None and time.perf_counter() > deadline:
+            raise SearchTimeout()
+        leaf = selection(root, c, game)
+        leaf = expansion(leaf, game, rng, nodes_per_depth, stats)
+        reward = rollout(leaf, game, state, rng, rollout_depth, stats)
+        backpropagation(leaf, reward)
+        stats["reward_sum"] += reward
+
+    if not root.children:                         # no legal move at the root
+        return SearchResult("mcts", None, game.reward(state, state), 1, 0, 0, time.perf_counter() - t0,
+                            n_simulations, 1, nodes_per_depth, 0, 0.0)
+    # Most visits; ties broken by the better mean for MAX
+    best = max(root.children, key=lambda ch: (ch.visits, ch.mean()))
+    max_tree_depth = max(nodes_per_depth)
+    return SearchResult(
+        "mcts", best.action, best.mean(), stats["generated"], 0,
+        max(max_tree_depth, stats["max_rollout_ply"]), time.perf_counter() - t0,
+        n_simulations=n_simulations, tree_size=sum(nodes_per_depth.values()),
+        nodes_per_depth=dict(sorted(nodes_per_depth.items())), max_tree_depth=max_tree_depth,
+        avg_rollout_reward=stats["reward_sum"] / max(1, n_simulations))
+
+
+def selection(node: MCTSNode, c: float, game: Game) -> MCTSNode:
+    """Phase 1: descend by UCT until a node still has untried moves (or the game is over)."""
+    while not node.untried and node.children and not game.is_terminal(node.state):
+        node = max(node.children, key=lambda ch: uct_score(ch, node.visits, c, node.player))
+    return node
+
+
+def expansion(node: MCTSNode, game: Game, rng: random.Random,
+              nodes_per_depth: Dict[int, int], stats: Dict[str, float]) -> MCTSNode:
+    """Phase 2: turn ONE untried move into a new child node (one expansion per simulation)."""
+    if not node.untried or game.is_terminal(node.state):
+        return node
+    action = node.untried.pop(rng.randrange(len(node.untried)))
+    child_state = game.apply(node.state, action)
+    terminal = game.is_terminal(child_state)
+    child = MCTSNode(child_state, node, action, game.current_player(child_state), node.depth + 1,
+                     [] if terminal else list(game.get_actions(child_state)))
+    node.children.append(child)
+    nodes_per_depth[child.depth] = nodes_per_depth.get(child.depth, 0) + 1
+    stats["generated"] += 1
+    return child
+
+
+def rollout(node: MCTSNode, game: Game, root_state: Any, rng: random.Random,
+            rollout_depth: int, stats: Dict[str, float]) -> float:
+    """Phase 3: play the game's cheap rollout policy for at most `rollout_depth` plies, then score."""
+    s = node.state
+    plies = 0
+    while plies < rollout_depth and not game.is_terminal(s):
+        s = game.apply(s, game.rollout_action(s, rng))
+        plies += 1
+        stats["generated"] += 1
+    stats["max_rollout_ply"] = max(stats["max_rollout_ply"], node.depth + plies)
+    return game.reward(s, root_state)
+
+
+def backpropagation(node: Optional[MCTSNode], reward: float) -> None:
+    """Phase 4: every node on the path to the root counts one more visit and adds the reward."""
+    while node is not None:
+        node.visits += 1
+        node.total_reward += reward
+        node = node.parent

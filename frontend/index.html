@@ -152,6 +152,7 @@
     </div>
 
     <div class="presets-right">
+      <button id="btn-toggle-adversarial" class="chip chip-adversarial" title="Lab 3: the ambulance (Minimax / Alpha-Beta / MCTS) against a Disruption Agent that jams, floods, blocks roads and spreads false information">♟️ Adversarial (Lab 3)</button>
       <button id="btn-toggle-emergency" class="chip chip-emergency" title="Fire, medical, accident, robbery: decide which fire / ambulance / police units go where">🚨 Emergency Dispatch</button>
       <button id="btn-toggle-trouble-mode" class="chip chip-trouble-mode" title="Switch what a map click does: set Start/Destination, or block a road">🖱️ Mode: Set Start/Dest</button>
       <span class="desktop-only-hint">🖱️ <b>Click the map</b> for Start/Dest • <b>Right-click a road</b> to block / jam it</span>
@@ -311,6 +312,90 @@
         </select>
         <button id="dp-reset-stations" class="btn btn-xs btn-ghost" title="Back to the OpenStreetMap stations with default units">Reset stations</button>
       </div>
+    </aside>
+
+    <!-- ==========================================
+         LAB 3: ADVERSARIAL ROUTING PANEL (Left)
+         ========================================== -->
+    <aside id="adversarial-panel" class="floating-panel panel-left adv-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>♟️ Adversarial Routing <span class="adv-tag">Lab 3</span></h3>
+          <p class="panel-sub">Coordinator (MAX) vs Disruption Agent (MIN)</p>
+        </div>
+        <button id="adv-close" class="panel-close-btn" title="Leave adversarial mode">&times;</button>
+      </div>
+
+      <div class="dp-section">
+        <div class="section-title">1 · Where?</div>
+        <div id="adv-points" class="adv-points">Click the map: <b>Start</b> (incident), then <b>Destination</b>.</div>
+        <button id="adv-hospital" class="btn btn-xs btn-outline" title="Use the hospital nearest to Start as the destination">🏥 Nearest hospital as destination</button>
+      </div>
+
+      <div class="dp-section">
+        <div class="section-title">2 · How?</div>
+        <div class="adv-grid">
+          <label>Algorithm
+            <select id="adv-algo" class="dp-select">
+              <option value="minimax">Minimax</option>
+              <option value="alphabeta" selected>Alpha-Beta pruning</option>
+              <option value="mcts">MCTS (UCT)</option>
+            </select>
+          </label>
+          <label>Scenario
+            <select id="adv-scenario" class="dp-select">
+              <option value="normal" selected>Normal</option>
+              <option value="heavy_traffic">Heavy traffic</option>
+              <option value="heavy_rain">Heavy rainfall</option>
+              <option value="false_info">False information</option>
+            </select>
+          </label>
+          <label id="adv-depth-wrap">Depth (plies)
+            <select id="adv-depth" class="dp-select">
+              <option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option>
+            </select>
+          </label>
+          <label id="adv-rollouts-wrap">Rollouts
+            <select id="adv-rollouts" class="dp-select">
+              <option>50</option><option selected>100</option><option>200</option><option>500</option>
+            </select>
+          </label>
+          <label>Disruption Agent
+            <select id="adv-disruption" class="dp-select">
+              <option value="adversarial" selected>Adversarial (worst)</option>
+              <option value="random">Random</option>
+            </select>
+          </label>
+          <label>Budget · Seed
+            <span class="adv-pair">
+              <select id="adv-budget" class="dp-select" title="Disruptions the adversary may make">
+                <option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
+              </select>
+              <input id="adv-seed" class="dp-select" type="number" min="0" value="42" title="Random seed (MCTS rollouts, random disruptions)">
+            </span>
+          </label>
+        </div>
+        <button id="adv-run" class="adv-run" disabled>▶ Run episode</button>
+        <div class="adv-row">
+          <button id="adv-compare" class="btn btn-xs btn-outline" title="Every algorithm in every scenario, same seed, same start and destination">📊 Compare all</button>
+          <button id="adv-pruning" class="btn btn-xs btn-outline" title="Minimax vs Alpha-Beta at depths 2-6 on the start state">✂️ Pruning test</button>
+          <button id="adv-replay" class="btn btn-xs btn-ghost" title="Play the last episode again">↻ Replay</button>
+          <select id="adv-speed" class="dp-select dp-select-sm" title="Animation speed">
+            <option value="2">Slow</option><option value="1" selected>Normal</option><option value="0.4">Fast</option>
+          </select>
+        </div>
+        <label class="adv-check"><input id="adv-env" type="checkbox"> Show congestion &amp; waterlogging of this scenario</label>
+        <div id="adv-env-legend" class="adv-legend hidden">
+          <span><i style="background:#16a34a"></i>free</span><span><i style="background:#facc15"></i>busy</span>
+          <span><i style="background:#dc2626"></i>gridlock</span><span><i class="adv-water"></i>waterlogged</span>
+        </div>
+      </div>
+
+      <div id="adv-status" class="dp-phase hidden"></div>
+      <div id="adv-live"></div>
+      <div id="adv-log" class="adv-log"></div>
+      <div id="adv-results"></div>
+      <p class="adv-formula" id="adv-formula"></p>
     </aside>
 
     <!-- Floating Metrics & Route Results Panel (Left) -->
