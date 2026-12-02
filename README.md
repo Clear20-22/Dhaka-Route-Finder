@@ -43,12 +43,12 @@ Dhaka-Route-Finder/
 ├── scripts/                          # 🛠️ One-time tools (not used while the app runs)
 │   ├── build_osm_graph.py            # Downloads OSM roads (Overpass API) and builds the graph file
 │   ├── build_facilities.py           # Downloads + cleans fire stations, hospitals, police stations
-│   ├── dispatch_experiment.py        # Greedy vs optimal vs CSP dispatch on random cases (offline)
+│   ├── dispatch_experiment.py        # Greedy vs optimal vs the 4 CSP solvers on random cases (offline)
 │   ├── lab3_experiments.py           # Lab 3 experiments + CLI (tables, CSV)
 │   ├── lab3_figures.py               # Lab 3 screenshots, GIF, folium map
 │   └── lab3_report.py                # Lab 3 report PDF
 ├── tests/test_adversarial.py         # Lab 3 unit tests (tiny hand-made graph)
-├── tests/test_dispatch_csp.py        # Lab 2 unit tests: CSP = min-cost flow = brute force
+├── tests/test_dispatch_csp.py        # Lab 2 unit tests: CSP solvers = min-cost flow = brute force
 ├── results/                          # Lab 3 output: CSVs, figures, GIF, HTML map, report
 ├── start.sh                          # Lab 3: experiments + figures + report, then the web app
 ├── run.py                            # Single-command launcher (FastAPI + browser)
@@ -199,37 +199,73 @@ incident needs its distance to every free station. Two things keep that cheap:
   solved with successive shortest augmenting paths. It minimises the total of priority × arrival
   minutes over all units. If units run out, the lowest-priority needs are the ones left uncovered.
 - **CSP:** the same problem as a constraint satisfaction problem (with an objective, so a
-  constraint *optimisation* problem), solved by backtracking search (`assign_csp`):
+  constraint *optimisation* problem), solved by **four CSP solvers** so they can be compared:
 
   | | |
   |---|---|
   | Variables | one per needed unit: X(i, k) = unit k of incident i |
   | Domains | the stations of that service the UCS reached from incident i, plus **NONE** (nobody comes, the incident waits: priority × 10000) |
-  | Capacity constraint | a station is the value of at most as many variables as it has free units |
-  | Symmetry constraint | the units of one incident are interchangeable, so unit k+1 takes a station number ≥ unit k's |
+  | Capacity constraint | a station is the value of at most as many variables as it has free units (one n-ary constraint per station) |
+  | Symmetry constraint | the units of one incident are interchangeable, so rank(unit k+1) ≥ rank(unit k), rank = NONE first, then the station number (once a unit comes, the later units must come too) |
   | Objective | the smallest Σ priority × arrival minutes (the same as min-cost flow) |
 
-  **MRV** picks the variable with the fewest values left (ties: higher priority first). Values are
-  tried cheapest first, ties broken by **LCV**. **Forward checking** removes the values an
-  assignment rules out (a full station, the symmetry order) from the other variables' domains; an
-  empty domain is a dead end. **Branch & bound** cuts a branch when cost so far + the cheapest value
-  left for every unassigned variable cannot beat the best plan found (the greedy plan is the first
-  one, so the CSP is never worse than greedy). The search space grows exponentially, so it stops
-  after 50,000 values or 0.3 s per service and then keeps its best plan so far.
+  | Solver (`backend/dispatch.py`) | Variable order | Value order | Inference | Bound |
+  |---|---|---|---|---|
+  | `csp_plain` – plain backtracking (baseline) | fixed | station order | none: a value is only checked against the variables assigned so far | none |
+  | `csp` – backtracking + FC | **MRV**, ties by the **degree heuristic** | cheapest first, ties by **LCV** | **forward checking** | **branch & bound** |
+  | `csp_mac` – backtracking + MAC | MRV + degree | cheapest + LCV | **MAC: AC-3** after every assignment | branch & bound |
+  | `min_conflicts` – local search | random conflicted unit | fewest conflicts, ties by cost | – | – |
 
-The panel shows all three totals and what the CSP search did. With plenty of free units they are usually equal; they differ when
-incidents compete for the same stations. `python3 scripts/dispatch_experiment.py` runs 40 random
-cases of 4 fires within about 2 km: the optimal plan was better in 29 and equal in 11; when it was
-better, its total was 2.6% lower on average and at most 14% lower (greedy is never better).
-The CSP proved the same optimum as min-cost flow in all 40 cases (median 55 values tried, at most
-4,415, under 31 ms). On a much bigger case (24 big fires at once: 161 unit variables for one
-service) the CSP hits its limit with a plan between greedy and optimal, while min-cost flow still
-finds the optimum quickly: the CSP shows the method, min-cost flow is what scales.
-`tests/test_dispatch_csp.py` checks that CSP, min-cost flow and brute force agree on 300 small
-random cases.
+  - **MRV** picks the variable with the fewest values left. The **degree heuristic** breaks MRV
+    ties: the variable in the most constraints with other unassigned variables (capacity
+    constraints of stations another unassigned unit can still take + symmetry constraints with the
+    other units of its incident); still tied, the higher-priority incident first.
+  - **LCV**: among equally cheap values, the one that removes the fewest values from the others.
+  - **Forward checking** removes the values an assignment rules out (a full station, the symmetry
+    order) from the domains of its neighbours; an empty domain is a dead end.
+  - **AC-3 / MAC** keeps a queue of arcs (variable, constraint) and REVISEs each one: symmetry –
+    a value with no partner in the other unit's domain goes; capacity – value s goes when the
+    station's free units are already *forced* (assigned, or units whose domain is only {s})
+    (generalised arc consistency for the n-ary constraint). Every removal puts the arcs into the
+    neighbours back on the queue, so removals spread further than forward checking reaches.
+  - **Branch & bound** cuts a branch when cost so far + the cheapest value left for every
+    unassigned variable cannot beat the best plan found (the greedy plan is the first one, so the
+    backtracking solvers are never worse than greedy).
+  - **Min-conflicts** starts from a complete plan (every unit at its nearest station, so stations
+    are over capacity), then keeps moving a random conflicted unit to the value with the fewest
+    conflicts (10% random walk). A conflict-free plan is kept if it is the cheapest so far, then a
+    random restart (up to 1000; fixed seed, so the same plan every time). Fast, but proves nothing.
+
+  The backtracking search space grows exponentially, so every solver stops after 50,000 values
+  (min-conflicts: 20,000 moves) or 0.3 s per service and then keeps its best plan so far.
+
+The panel shows every total (Optimal, Greedy and the four CSP solvers) and what each CSP solver
+did; the dropdown chooses which plan is sent. With plenty of free units they are usually equal;
+they differ when incidents compete for the same stations. `python3 scripts/dispatch_experiment.py`
+runs 40 random cases of 4 fires within about 2 km: the optimal plan was better in 29 and equal in
+11; when it was better, its total was 2.6% lower on average and at most 14% lower (greedy is never
+better). The CSP solvers on the same 40 cases:
+
+| CSP solver | same optimum as min-cost flow | proved it | values / moves (median, max) | values removed | dead ends | time max |
+|---|---|---|---|---|---|---|
+| plain backtracking | 36 / 40 | 30 | 11,234 · 74,666 | 0 | 0 | 151 ms |
+| backtracking + FC | 40 / 40 | 40 | 55 · 4,415 | 27,611 | 826 | 24 ms |
+| backtracking + MAC | 40 / 40 | 40 | 53 · 4,254 | 28,301 | 964 | 44 ms |
+| min-conflicts | 32 / 40 | – | 1,502 · 5,383 moves | – | – | 32 ms |
+
+So the heuristics + inference cut the search ~200× against plain backtracking; MAC tries a few
+fewer values than forward checking (more removals, more dead ends found early) but each step costs
+more, so it is slower here. On a much bigger case (24 big fires at once: 72 fire, 48 ambulance and
+48 police unit variables) every CSP solver hits its limit: plain backtracking never beats greedy
+(6,587), FC and MAC reach 6,269, and min-conflicts does best of the four (6,146) – local search
+scales better than tree search – while min-cost flow still finds the optimum (4,913) quickly: the
+CSP shows the methods, min-cost flow is what scales. `tests/test_dispatch_csp.py` checks that the
+three backtracking solvers, min-cost flow and brute force agree on 300 small random cases, that
+min-conflicts always returns a valid plan, and that MRV ties are broken by degree, MAC prunes more
+than FC, and plain backtracking tries more values on hand-made cases.
 
 **Sent units are locked, and short incidents wait in a queue.** A new incident is first only a
-**plan** (dashed routes), and all planned incidents are planned together, so Greedy, Optimal and CSP can
+**plan** (dashed routes), and all planned incidents are planned together, so Greedy, Optimal and the CSP solvers can
 be compared. **🚨 Send units** sends all of them, and the **🚨 Send** button on a card sends only
 that incident (the others are planned again with the units still free). Sent units drive on solid
 routes at speeds that follow their real arrival times. From then on those units belong to their incident until **✓ Resolve**:
@@ -297,7 +333,7 @@ Options: `--mode {demo,full,scalability}`, `--algo`, `--scenario`, `--depth`, `-
 5. **🕸️ Road Graph** (⋯ menu) shows the graph's nodes and edges in the visible area (zoom 15+).
 6. **🚗 Drive** animates a vehicle along the found route.
 7. **🚨 Emergency Dispatch**: pick what happened, tick the services it needs (**Send to it**),
-   click the map (several times for several incidents), compare Greedy, Optimal and CSP, then
+   click the map (several times for several incidents), compare Greedy, Optimal and the 4 CSP solvers, then
    **🚨 Send units** (or **🚨 Send** on one card). **✓ Resolve** frees the units.
 8. **♟️ Adversarial (Lab 3)**: click Start and Destination; watch Minimax / Alpha-Beta / MCTS
    play the trip against the Disruption Agent (see the Lab 3 section above).

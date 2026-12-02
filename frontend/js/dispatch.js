@@ -696,22 +696,48 @@ function totalsLine(t) {
     (t.unitsMissing ? ` · ${t.unitsMissing} missing` : "");
 }
 
-// What the CSP search did: variables, values tried, cuts, and whether it matched min-cost flow
-function cspLine(stats, csp, opt) {
-  if (!stats || !stats.variables) return "";
-  const same = Math.abs(csp.missingPriority - opt.missingPriority) < 1e-9 &&
-    Math.abs(csp.weightedMin - opt.weightedMin) <= 0.05;
-  const result = !stats.complete
-    ? `<span class="dp-worse">stopped at its limit — the search space is exponential, min-cost flow is not</span>`
-    : same ? `<span class="dp-better">proved the same optimum as min-cost flow</span>`
-      : `<span class="dp-worse">differs from min-cost flow</span>`;
-  return `<div class="dp-meta">CSP: ${fmt(stats.variables)} variables · ${fmt(stats.nodes)} values tried · ` +
-    `${fmt(stats.boundPrunes)} bound cuts · ${fmt(stats.fcRemovals)} values removed by forward checking · ` +
-    `${fmt(stats.wipeouts)} dead ends · ${stats.ms} ms — ${result}</div>`;
+// The CSP solvers (all solve the same assignment problem) - key, name in the panel, what it uses
+const CSP_ROWS = [
+  ["csp_plain", "Plain backtracking", "Baseline: fixed variable order, no heuristics, no inference, no bound"],
+  ["csp", "Backtracking + FC", "MRV + degree heuristic + LCV + forward checking + branch & bound"],
+  ["csp_mac", "Backtracking + MAC", "MRV + degree heuristic + LCV + MAC (AC-3 after every assignment) + branch & bound"],
+  ["min_conflicts", "Min-conflicts", "Local search: repair conflicts, random walk, random restarts"],
+];
+
+function sameTotals(a, b) {
+  return Math.abs(a.missingPriority - b.missingPriority) < 1e-9 && Math.abs(a.weightedMin - b.weightedMin) <= 0.05;
+}
+
+// What one CSP solver did: values tried, cuts, removals, and whether it matched min-cost flow
+function cspWork(key, st, total, opt) {
+  if (!st || !st.variables) return "";
+  const same = sameTotals(total, opt);
+  let work;
+  if (key === "min_conflicts") {
+    work = `${fmt(st.steps)} moves · ${fmt(st.restarts)} restarts · ${fmt(st.solutions)} valid plans found`;
+  } else {
+    const parts = [`${fmt(st.nodes)} values tried`];
+    if (key === "csp_plain") parts.push(`${fmt(st.rejected)} rejected by a constraint check`);
+    else {
+      parts.push(`${fmt(st.boundPrunes)} bound cuts`);
+      parts.push(key === "csp_mac" ? `${fmt(st.removals)} values removed by AC-3 (${fmt(st.arcRevisions)} arc revisions)`
+        : `${fmt(st.removals)} values removed by forward checking`);
+      parts.push(`${fmt(st.wipeouts)} dead ends`);
+      if (st.degreeTieBreaks) parts.push(`degree heuristic broke ${fmt(st.degreeTieBreaks)} MRV ties`);
+    }
+    work = parts.join(" · ");
+  }
+  const result = key === "min_conflicts"
+    ? (same ? `<span class="dp-better">found the optimum (no proof: local search)</span>`
+      : `<span class="dp-worse">worse than min-cost flow — local search can get stuck</span>`)
+    : !st.complete ? `<span class="dp-worse">stopped at its limit — the search space is exponential, min-cost flow is not</span>`
+      : same ? `<span class="dp-better">proved the same optimum as min-cost flow</span>`
+        : `<span class="dp-worse">differs from min-cost flow</span>`;
+  return `<div class="dp-meta">${work} · ${st.ms} ms — ${result}</div>`;
 }
 
 function compareBox(plan) {
-  const opt = plan.comparison.optimal, gr = plan.comparison.greedy, csp = plan.comparison.csp;
+  const opt = plan.comparison.optimal, gr = plan.comparison.greedy;
   const short = Object.values(plan.searchedFrom || {}).includes("stations");
   const meta = `Searched ${fmt(plan.nodesExpanded)} nodes in ${plan.computeMs} ms` +
     (short ? " · units were short, so the search also started from the free stations" : "");
@@ -736,9 +762,11 @@ function compareBox(plan) {
       <div class="dp-compare-head">Units decided now (sent units stay put) — priority × arrival minutes, lower is better</div>
       <div class="dp-compare-row ${plan.strategy === "optimal" ? "chosen" : ""}"><span>Optimal (min-cost flow)</span><b>${totalsLine(opt)}</b></div>
       <div class="dp-compare-row ${plan.strategy === "greedy" ? "chosen" : ""}"><span>Greedy (nearest first)</span><b>${totalsLine(gr)}</b></div>
-      <div class="dp-compare-row ${plan.strategy === "csp" ? "chosen" : ""}"><span>CSP (backtracking)</span><b>${totalsLine(csp)}</b></div>
       <div class="dp-verdict">${verdict}</div>
-      ${cspLine(plan.csp, csp, opt)}
+      <div class="dp-compare-head dp-csp-head">CSP solvers — ${fmt((plan.csp.csp || {}).variables || 0)} unit variables, domain = stations + “nobody”</div>
+      ${CSP_ROWS.map(([key, name, uses]) => `
+      <div class="dp-compare-row ${plan.strategy === key ? "chosen" : ""}" title="${uses}"><span>${name}</span><b>${totalsLine(plan.comparison[key])}</b></div>
+      ${cspWork(key, plan.csp[key], plan.comparison[key], opt)}`).join("")}
       <div class="dp-meta">${meta}</div>
     </div>`;
 }

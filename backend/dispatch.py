@@ -26,9 +26,13 @@ It works in three steps:
      greedy  : incidents in priority order, each one takes its nearest free units.
      optimal : minimum-cost flow - the plan with the smallest total of
                (incident priority x arrival time) over all units. Never worse than greedy.
-     csp     : the same problem as a constraint satisfaction problem, solved by backtracking
-               search with MRV, LCV, forward checking and branch & bound. Finds the same optimum
-               on normal cases; the search is exponential, so it has a node/time limit.
+     CSP     : the same problem as a constraint satisfaction problem, with four solvers:
+               csp_plain     - plain backtracking (the baseline)
+               csp           - backtracking + MRV + degree + LCV + forward checking + branch & bound
+               csp_mac       - the same with MAC (AC-3 after every assignment) instead of FC
+               min_conflicts - local search
+               The backtracking ones find the same optimum on normal cases; their search is
+               exponential, so it has a node/time limit. Min-conflicts is fast but proves nothing.
    If there are not enough units, the low-priority incidents are the ones left waiting.
 
 Units that were already SENT are locked: they stay with their incident until it is resolved.
@@ -40,6 +44,7 @@ unit away from an older one; a waiting incident gets a unit as soon as one becom
 import heapq
 import json
 import os
+import random
 import time
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
@@ -318,86 +323,159 @@ def assign_optimal(caps: List[int], demands: List[int], weights: List[float],
 # ==========================================
 # STEP 3 (CSP): THE SAME ASSIGNMENT AS A CONSTRAINT SATISFACTION PROBLEM
 # ==========================================
+#
+# The assignment as a CSP - with an objective, so really a Constraint OPTIMISATION Problem.
+#
+#     Variables   : one per needed unit: X(i, k) = "unit k of incident i"
+#     Domains     : the stations of this service that the UCS reached from incident i,
+#                   plus NONE = nobody comes, the incident waits (costs priority x UNMET_PENALTY_MIN)
+#     Constraints : capacity - station s is the value of at most caps[s] variables
+#                              (one n-ary constraint per station)
+#                   symmetry - the units of one incident are interchangeable, so rank(unit k+1)
+#                              >= rank(unit k), rank = NONE first, then the station number
+#                              (one order per plan, not k!; a binary constraint between every two
+#                              units of one incident). NONE first means: once a unit of an incident
+#                              takes a station, its later units must take stations too - which
+#                              gives forward checking and AC-3 real dead ends to find.
+#     Objective   : the smallest sum of priority x arrival minutes - the same as min-cost flow
+#
+# Four solvers, from the simplest to the strongest, so they can be compared:
+#
+#   csp_plain     : plain (chronological) backtracking - fixed variable order, values in station
+#                   order, every value only checked against the variables assigned so far,
+#                   no inference, no bound. Every complete plan is visited: the baseline.
+#   csp           : backtracking + MRV + degree heuristic + LCV + forward checking + branch & bound
+#   csp_mac       : the same, but MAC (Maintaining Arc Consistency): after every assignment AC-3
+#                   runs over all the constraints, not only the ones of the variable just assigned
+#   min_conflicts : local search - start from a complete (conflicting) plan and keep moving one
+#                   conflicted unit to the value with the fewest conflicts. Fast, but no proof.
+#
+# Every backtracking solver keeps the best plan found; branch & bound starts from the greedy plan,
+# so those solvers are never worse than greedy. The backtracking search space grows exponentially,
+# so it stops after CSP_NODE_LIMIT values or CSP_TIME_LIMIT_S; then complete = False and the best
+# plan so far is used (min-cost flow solves the same problem in polynomial time).
+
 CSP_NODE_LIMIT = 50000       # values tried (per service) before the search stops proving
 CSP_TIME_LIMIT_S = 0.3       # and the same as a time limit
+MINCONF_MAX_STEPS = 20000    # min-conflicts: moves before it stops
+MINCONF_MAX_RESTARTS = 1000   # min-conflicts: random restarts after a conflict-free plan is found
+MINCONF_WALK_P = 0.1         # min-conflicts: chance of a random move instead of the best one
+MINCONF_SEED = 0             # min-conflicts is random; a fixed seed gives the same plan every time
 
 
-def assign_csp(caps: List[int], demands: List[int], weights: List[float],
-               cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+class AssignmentCsp:
+    """The variables, domains and constraints of one service's assignment problem."""
+
+    def __init__(self, caps: List[int], demands: List[int], weights: List[float],
+                 cost: List[Dict[int, float]]):
+        self.caps, self.demands, self.weights, self.cost = caps, demands, weights, cost
+        self.NONE = len(caps)                 # the value "nobody comes" (largest station number)
+        self.var_inc: List[int] = []          # variable -> its incident
+        self.var_slot: List[int] = []         # variable -> its unit number k inside the incident
+        self.inc_vars: List[List[int]] = [[] for _ in demands]
+        for i, d in enumerate(demands):
+            for k in range(max(0, d)):
+                self.inc_vars[i].append(len(self.var_inc))
+                self.var_inc.append(i)
+                self.var_slot.append(k)
+        self.n = len(self.var_inc)
+        # Every incident's values, cheapest first (NONE last: no real trip takes 10000 minutes)
+        self.order: List[List[int]] = []
+        for i in range(len(demands)):
+            vals = sorted((s for s in cost[i] if caps[s] > 0), key=lambda s: (cost[i][s], s))
+            self.order.append(vals + [self.NONE])
+        # station -> the variables that may take it (the scope of its capacity constraint)
+        self.station_vars: List[List[int]] = [[] for _ in range(len(caps))]
+        for v in range(self.n):
+            for s in self.order[self.var_inc[v]][:-1]:
+                self.station_vars[s].append(v)
+
+    def rank(self, s: int) -> int:
+        """Order used by the symmetry constraint: NONE first, then the stations by number."""
+        return -1 if s == self.NONE else s
+
+    def value_cost(self, v: int, s: int) -> float:
+        i = self.var_inc[v]
+        return self.weights[i] * (UNMET_PENALTY_MIN if s == self.NONE else self.cost[i][s])
+
+    def plan_cost(self, assign: List[int]) -> float:
+        return sum(self.value_cost(v, s) for v, s in enumerate(assign))
+
+    def flow_cost(self, flow: List[Dict[int, int]]) -> float:
+        w, total = self.weights, 0.0
+        for i, row in enumerate(flow):
+            total += sum(w[i] * self.cost[i][s] * u for s, u in row.items())
+            total += w[i] * UNMET_PENALTY_MIN * (self.demands[i] - sum(row.values()))
+        return total
+
+    def to_flow(self, assign: List[int]) -> List[Dict[int, int]]:
+        flow: List[Dict[int, int]] = [{} for _ in self.demands]
+        for v, s in enumerate(assign):
+            if s != self.NONE:
+                i = self.var_inc[v]
+                flow[i][s] = flow[i].get(s, 0) + 1
+        return flow
+
+
+def _backtracking_csp(caps: List[int], demands: List[int], weights: List[float],
+                      cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]], method: str,
+                      heuristics: bool, inference: str, bound: bool) -> List[Dict[int, int]]:
     """
-    The assignment as a CSP - with an objective, so really a Constraint OPTIMISATION Problem.
-
-        Variables   : one per needed unit: X(i, k) = "unit k of incident i"
-        Domains     : the stations of this service that the UCS reached from incident i,
-                      plus NONE = nobody comes, the incident waits (costs priority x UNMET_PENALTY_MIN)
-        Constraints : capacity - a station is the value of at most caps[s] variables
-                      symmetry - the units of one incident are interchangeable, so the station
-                                 number of unit k+1 >= that of unit k (one order per plan, not k!)
-        Objective   : the smallest sum of priority x arrival minutes - the same as min-cost flow
-
-    Solved with backtracking search and:
-        MRV               : next variable = the one with the fewest values left
-                            (ties: higher-priority incident first, the "most constraining" one)
-        value ordering    : cheapest value first, ties broken by LCV (least constraining value:
-                            the one that removes the fewest values from the other variables)
-        forward checking  : after each assignment, remove the values that broke a constraint from
-                            the domains of the unassigned variables; an empty domain = dead end
-        branch & bound    : cost so far + the cheapest value left for every unassigned variable is a
-                            lower bound; a branch that cannot beat the best plan found is cut off.
-                            The greedy plan is the first "best plan", so the CSP is never worse.
-    The search space grows exponentially with the number of units, so it stops after
-    CSP_NODE_LIMIT values or CSP_TIME_LIMIT_S; then complete = False and the best plan found so far
-    is used (min-cost flow solves the same problem in polynomial time).
+    Backtracking search for the assignment CSP, with every technique switchable:
+        heuristics : False = variables in fixed order, values in station order
+                     True  = MRV, ties by the degree heuristic (then priority); values cheapest
+                             first, ties by LCV
+        inference  : "none" (only check the assigned variables), "fc" (forward checking)
+                     or "mac" (AC-3 after every assignment)
+        bound      : branch & bound on the objective
     stats (optional) is filled with the search counters.
     """
     t0 = time.perf_counter()
-    n_st = len(caps)
-    NONE = n_st                       # the value "nobody comes" (largest station number)
-    var_inc: List[int] = []           # variable -> its incident
-    var_slot: List[int] = []          # variable -> its unit number k inside the incident
-    inc_vars: List[List[int]] = [[] for _ in demands]
-    for i, d in enumerate(demands):
-        for k in range(max(0, d)):
-            inc_vars[i].append(len(var_inc))
-            var_inc.append(i)
-            var_slot.append(k)
-    n = len(var_inc)
+    m = AssignmentCsp(caps, demands, weights, cost)
+    n, NONE = m.n, m.NONE
+    var_inc, var_slot, inc_vars, station_vars = m.var_inc, m.var_slot, m.inc_vars, m.station_vars
+    value_cost, rank = m.value_cost, m.rank
+    domains = [set(m.order[var_inc[v]]) for v in range(n)]
 
-    def value_cost(i: int, s: int) -> float:
-        return weights[i] * (UNMET_PENALTY_MIN if s == NONE else cost[i][s])
-
-    # Every incident's values, cheapest first (NONE last: no real trip takes 10000 minutes)
-    order: List[List[int]] = []
-    for i in range(len(demands)):
-        vals = sorted((s for s in cost[i] if caps[s] > 0), key=lambda s: (cost[i][s], s))
-        order.append(vals + [NONE])
-    domains = [set(order[var_inc[v]]) for v in range(n)]
-    station_vars: List[List[int]] = [[] for _ in range(n_st)]   # station -> variables that may take it
-    for v in range(n):
-        for s in order[var_inc[v]][:-1]:
-            station_vars[s].append(v)
-
-    def cheapest(v: int) -> float:
-        for s in order[var_inc[v]]:
-            if s in domains[v]:
-                return value_cost(var_inc[v], s)
-        return INF                    # empty domain
-
-    st: Dict[str, Any] = {"variables": n, "nodes": 0, "backtracks": 0, "boundPrunes": 0,
-                          "fcRemovals": 0, "wipeouts": 0, "solutions": 0, "complete": True}
+    st: Dict[str, Any] = {"method": method, "variables": n, "nodes": 0, "backtracks": 0,
+                          "rejected": 0, "boundPrunes": 0, "removals": 0, "arcRevisions": 0,
+                          "wipeouts": 0, "degreeTieBreaks": 0, "solutions": 0, "complete": True}
     rem = list(caps)                  # units still free at each station
     assigned = [-1] * n
+
+    def cheapest(v: int) -> float:
+        for s in m.order[var_inc[v]]:
+            if s in domains[v]:
+                return value_cost(v, s)
+        return INF                    # empty domain
+
     minc = [cheapest(v) for v in range(n)]
     lb_rest = sum(minc)               # lower bound for the unassigned variables
-    # Branch & bound starts with the greedy plan as the plan to beat
+    # The best plan so far starts as the greedy plan (branch & bound: the plan to beat)
     greedy_flow = assign_greedy(caps, demands, weights, cost)
-    best_cost = sum(value_cost(i, s) * u for i, row in enumerate(greedy_flow) for s, u in row.items()) + \
-        sum(value_cost(i, NONE) * (demands[i] - sum(row.values())) for i, row in enumerate(greedy_flow))
+    best_cost = m.flow_cost(greedy_flow)
     best_assign: Optional[List[int]] = None   # stays None if nothing beats the greedy plan
     deadline = t0 + CSP_TIME_LIMIT_S
 
-    def forward_check(v: int, s: int, trail: List[Tuple[int, int]]) -> set:
-        """Removes the values that X(v) = s rules out; returns the variables whose domain shrank."""
+    # ---------- constraint checks ----------
+    def consistent(v: int, s: int) -> bool:
+        """Plain backtracking: does X(v) = s break a constraint with an ASSIGNED variable?"""
+        if s != NONE and rem[s] == 0:
+            return False
+        k = var_slot[v]
+        for u in inc_vars[var_inc[v]]:
+            a = assigned[u]
+            if a >= 0 and u != v and ((var_slot[u] < k and rank(a) > rank(s)) or
+                                      (var_slot[u] > k and rank(a) < rank(s))):
+                return False
+        return True
+
+    # ---------- inference ----------
+    def forward_check(v: int, s: int, trail: List[Tuple[int, int]]) -> Tuple[set, bool]:
+        """
+        Forward checking: removes the values of the unassigned NEIGHBOURS of v that X(v) = s
+        rules out. Returns (variables whose domain shrank, False if a domain became empty).
+        """
         changed = set()
         # capacity: the station is now full -> no other variable can take it
         if s != NONE and rem[s] == 0:
@@ -406,26 +484,124 @@ def assign_csp(caps: List[int], demands: List[int], weights: List[float],
                     domains[u].discard(s)
                     trail.append((u, s))
                     changed.add(u)
-        # symmetry: later units of this incident take a station number >= s, earlier ones <= s
-        k = var_slot[v]
+        # symmetry: later units of this incident take a rank >= rank(s), earlier ones <= rank(s)
+        k, r = var_slot[v], rank(s)
         for u in inc_vars[var_inc[v]]:
             if assigned[u] >= 0 or u == v:
                 continue
-            bad = [x for x in domains[u] if (x < s if var_slot[u] > k else x > s)]
+            bad = [x for x in domains[u] if (rank(x) < r if var_slot[u] > k else rank(x) > r)]
             for x in bad:
                 domains[u].discard(x)
                 trail.append((u, x))
             if bad:
                 changed.add(u)
-        st["fcRemovals"] += len(trail)
-        return changed
+        return changed, all(domains[u] for u in changed)
+
+    def dom(u: int):
+        return (assigned[u],) if assigned[u] >= 0 else domains[u]
+
+    def forced_at(s: int, skip: int) -> int:
+        """Units that MUST take station s: the assigned ones, and the unassigned ones whose
+        domain is only {s} (skip = the variable being revised)."""
+        forced = caps[s] - rem[s]
+        for w in station_vars[s]:
+            if w != skip and assigned[w] < 0 and len(domains[w]) == 1 and s in domains[w]:
+                forced += 1
+        return forced
+
+    def ac3(v: int, trail: List[Tuple[int, int]]) -> Tuple[set, bool]:
+        """
+        AC-3 after X(v) = s (MAC). The queue holds arcs (u, constraint); REVISE(u, constraint)
+        removes the values of u that have no support in that constraint:
+            symmetry with x : u before x -> values > max D(x) have no support; u after x -> < min D(x)
+            capacity of s   : u = s has no support if caps[s] units are already forced to s
+                              (generalised arc consistency for this n-ary constraint)
+        When D(u) shrinks, every arc INTO u's neighbours goes back on the queue, so a removal can
+        set off more removals far from v - that is what forward checking cannot do.
+        """
+        changed = set()
+        queue: deque = deque()
+        queued = set()
+
+        def push(arc):
+            if arc not in queued:
+                queued.add(arc)
+                queue.append(arc)
+
+        def neighbours_of(x: int):
+            for w in inc_vars[var_inc[x]]:
+                if w != x and assigned[w] < 0:
+                    push(("sym", w, x))
+            d = dom(x)
+            if len(d) == 1:
+                t = next(iter(d))
+                if t != NONE:         # x now surely uses station t: re-check t's capacity
+                    for w in station_vars[t]:
+                        if w != x and assigned[w] < 0 and t in domains[w]:
+                            push(("cap", w, t))
+
+        neighbours_of(v)
+        while queue:
+            arc = queue.popleft()
+            queued.discard(arc)
+            kind, u, x = arc
+            if assigned[u] >= 0:
+                continue
+            st["arcRevisions"] += 1
+            if kind == "sym":
+                dx = dom(x)
+                if var_slot[u] < var_slot[x]:
+                    hi = max(rank(y) for y in dx)
+                    bad = [y for y in domains[u] if rank(y) > hi]
+                else:
+                    lo = min(rank(y) for y in dx)
+                    bad = [y for y in domains[u] if rank(y) < lo]
+            else:
+                bad = [x] if x in domains[u] and forced_at(x, u) >= caps[x] else []
+            if bad:
+                for y in bad:
+                    domains[u].discard(y)
+                    trail.append((u, y))
+                changed.add(u)
+                if not domains[u]:
+                    return changed, False   # wipe-out: this branch has no solution
+                neighbours_of(u)
+        return changed, True
+
+    # ---------- ordering heuristics ----------
+    def select_variable() -> int:
+        free = [u for u in range(n) if assigned[u] < 0]
+        if not heuristics:
+            return free[0]                    # fixed order
+        # MRV: the variable with the fewest values left
+        fewest = min(len(domains[u]) for u in free)
+        tied = [u for u in free if len(domains[u]) == fewest]
+        if len(tied) == 1:
+            return tied[0]
+        # Degree heuristic: of the tied ones, the variable in the most constraints with other
+        # unassigned variables = capacity constraints of stations another unassigned variable can
+        # still take + symmetry constraints with the unassigned units of its incident
+        wanted = [0] * NONE                   # unassigned variables that can still take each station
+        left = [0] * len(demands)             # unassigned variables of each incident
+        for u in free:
+            left[var_inc[u]] += 1
+            for s in domains[u]:
+                if s != NONE:
+                    wanted[s] += 1
+        degree = {u: sum(1 for s in domains[u] if s != NONE and wanted[s] >= 2) + left[var_inc[u]] - 1
+                  for u in tied}
+        if len(set(degree.values())) > 1:
+            st["degreeTieBreaks"] += 1        # the degree heuristic decided this choice
+        # still tied: the higher-priority incident first
+        return min(tied, key=lambda u: (-degree[u], -weights[var_inc[u]], u))
 
     def lcv_ruled_out(v: int, s: int) -> int:
-        """How many values of the other unassigned variables X(v) = s would remove (capacity only)."""
+        """LCV: how many values of the other unassigned variables X(v) = s would remove."""
         if s == NONE or rem[s] > 1:
             return 0
         return sum(1 for u in station_vars[s] if u != v and assigned[u] < 0 and s in domains[u])
 
+    # ---------- the search ----------
     def search(depth: int, g: float):
         nonlocal best_cost, best_assign, lb_rest
         if depth == n:                                    # every variable has a value
@@ -436,17 +612,22 @@ def assign_csp(caps: List[int], demands: List[int], weights: List[float],
         if st["nodes"] >= CSP_NODE_LIMIT or time.perf_counter() > deadline:
             st["complete"] = False
             return
-        # MRV (ties: the higher-priority incident first)
-        v = min((u for u in range(n) if assigned[u] < 0),
-                key=lambda u: (len(domains[u]), -weights[var_inc[u]], u))
-        i = var_inc[v]
+        v = select_variable()
         rest_without_v = lb_rest - minc[v]
-        values = sorted(domains[v], key=lambda s: (value_cost(i, s), lcv_ruled_out(v, s), s))
+        if heuristics:
+            values = sorted(domains[v], key=lambda s: (value_cost(v, s), lcv_ruled_out(v, s), s))
+        else:
+            values = sorted(domains[v])                   # station order, NONE last
         for s in values:
-            c = value_cost(i, s)
-            if g + c + rest_without_v >= best_cost - 1e-6:
+            c = value_cost(v, s)
+            if bound and g + c + rest_without_v >= best_cost - 1e-6:
                 st["boundPrunes"] += 1
-                break                 # values are sorted by cost: every later one is worse too
+                if heuristics:
+                    break             # values are sorted by cost: every later one is worse too
+                continue
+            if inference == "none" and not consistent(v, s):
+                st["rejected"] += 1   # breaks a constraint with an assigned variable
+                continue
             st["nodes"] += 1
             assigned[v] = s
             if s != NONE:
@@ -454,26 +635,30 @@ def assign_csp(caps: List[int], demands: List[int], weights: List[float],
             saved_lb = lb_rest
             lb_rest = rest_without_v
             trail: List[Tuple[int, int]] = []
-            changed = forward_check(v, s, trail)
+            if inference == "fc":
+                changed, ok = forward_check(v, s, trail)
+            elif inference == "mac":
+                changed, ok = ac3(v, trail)
+            else:
+                changed, ok = set(), True
+            st["removals"] += len(trail)
             old_min = [(u, minc[u]) for u in changed]
-            wipeout = False
-            for u in changed:
-                new = cheapest(u)
-                wipeout = wipeout or new == INF
-                if not wipeout:
+            if ok:
+                for u in changed:
+                    new = cheapest(u)
                     lb_rest += new - minc[u]
-                minc[u] = new
-            if wipeout:
-                st["wipeouts"] += 1   # forward checking found a dead end before going deeper
-            elif g + c + lb_rest >= best_cost - 1e-6:
+                    minc[u] = new
+            if not ok:
+                st["wipeouts"] += 1   # inference found a dead end before going deeper
+            elif bound and g + c + lb_rest >= best_cost - 1e-6:
                 st["boundPrunes"] += 1
             else:
                 search(depth + 1, g + c)
             # undo this assignment
             for u, x in trail:
                 domains[u].add(x)
-            for u, m in old_min:
-                minc[u] = m
+            for u, old in old_min:
+                minc[u] = old
             lb_rest = saved_lb
             if s != NONE:
                 rem[s] += 1
@@ -485,20 +670,140 @@ def assign_csp(caps: List[int], demands: List[int], weights: List[float],
     search(0, 0.0)                    # with no variables this returns the empty plan at once
 
     st["improvedOnGreedy"] = best_assign is not None
-    if best_assign is None:           # complete: the search proved the greedy plan is already the best
-        flow = greedy_flow
-    else:
-        flow = [{} for _ in demands]
-        for v, s in enumerate(best_assign):
-            if s != NONE:
-                flow[var_inc[v]][s] = flow[var_inc[v]].get(s, 0) + 1
+    # Nothing beat the greedy plan (if the search finished, the greedy plan IS the best one)
+    flow = greedy_flow if best_assign is None else m.to_flow(best_assign)
     st["ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
     if stats is not None:
         stats.update(st)
     return flow
 
 
-ASSIGNERS = {"greedy": assign_greedy, "optimal": assign_optimal, "csp": assign_csp}
+def assign_csp_plain(caps: List[int], demands: List[int], weights: List[float],
+                     cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+    """
+    Plain backtracking (the baseline): variables in fixed order, values in station order, each
+    value only checked against the variables already assigned (a broken constraint is found only
+    when the variable itself is reached), no inference, no bound - so every complete plan is
+    visited to find the cheapest one.
+    """
+    return _backtracking_csp(caps, demands, weights, cost, stats, "csp_plain",
+                             heuristics=False, inference="none", bound=False)
+
+
+def assign_csp(caps: List[int], demands: List[int], weights: List[float],
+               cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+    """
+    Backtracking search with:
+        MRV               : next variable = the one with the fewest values left
+        degree heuristic  : MRV ties -> the variable in the most constraints with other unassigned
+                            variables (still tied: the higher-priority incident first)
+        value ordering    : cheapest value first, ties broken by LCV (least constraining value:
+                            the one that removes the fewest values from the other variables)
+        forward checking  : after each assignment, remove the values that broke a constraint from
+                            the domains of the unassigned neighbours; an empty domain = dead end
+        branch & bound    : cost so far + the cheapest value left for every unassigned variable is a
+                            lower bound; a branch that cannot beat the best plan found is cut off.
+                            The greedy plan is the first "best plan", so the CSP is never worse.
+    """
+    return _backtracking_csp(caps, demands, weights, cost, stats, "csp",
+                             heuristics=True, inference="fc", bound=True)
+
+
+def assign_csp_mac(caps: List[int], demands: List[int], weights: List[float],
+                   cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+    """
+    Like assign_csp, but forward checking is replaced by MAC (Maintaining Arc Consistency):
+    after each assignment AC-3 makes EVERY constraint arc consistent again, so removals spread
+    (a domain that shrinks to one station uses up that station's capacity for the others, ...).
+    More work per node, fewer dead ends reached.
+    """
+    return _backtracking_csp(caps, demands, weights, cost, stats, "csp_mac",
+                             heuristics=True, inference="mac", bound=True)
+
+
+def assign_min_conflicts(caps: List[int], demands: List[int], weights: List[float],
+                         cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+    """
+    Min-conflicts local search. A state is a COMPLETE plan: every unit has a station, even if
+    a station is then over its capacity (= a conflict).
+        1. start: every unit takes its nearest station (later restarts: one of its 3 nearest)
+        2. repeat: pick a random conflicted unit (its station has too many units) and move it to
+           the value with the fewest conflicts, ties broken by cost (NONE never conflicts);
+           with probability MINCONF_WALK_P a random value instead (random walk: escapes cycles)
+        3. no conflicts left = a valid plan: keep it if it is the cheapest so far, random restart
+    Stops after MINCONF_MAX_STEPS moves, MINCONF_MAX_RESTARTS restarts or CSP_TIME_LIMIT_S.
+    The symmetry constraint is not needed here (it only stops tree search from visiting the same
+    plan k! times). Local search is fast but proves nothing: the plan can be worse than optimal.
+    """
+    t0 = time.perf_counter()
+    m = AssignmentCsp(caps, demands, weights, cost)
+    n, NONE = m.n, m.NONE
+    values = [m.order[m.var_inc[v]] for v in range(n)]
+    rng = random.Random(MINCONF_SEED)
+    st: Dict[str, Any] = {"method": "min_conflicts", "variables": n, "steps": 0, "restarts": 0,
+                          "walkMoves": 0, "solutions": 0, "complete": n == 0}
+    deadline = t0 + CSP_TIME_LIMIT_S
+
+    best_assign = [NONE] * n          # nobody comes is always a valid plan
+    best_cost = m.plan_cost(best_assign)
+    assign = [NONE] * n
+    load = [0] * (NONE + 1)
+
+    def start(first: bool):
+        for v in range(n):
+            assign[v] = values[v][0] if first else rng.choice(values[v][:3])
+        for s in range(NONE + 1):
+            load[s] = 0
+        for s in assign:
+            load[s] += 1
+
+    def conflicts(v: int, s: int) -> int:
+        """Units too many at station s if v moves there."""
+        if s == NONE:
+            return 0
+        return max(0, load[s] - (1 if assign[v] == s else 0) + 1 - caps[s])
+
+    start(True)
+    while n and st["steps"] < MINCONF_MAX_STEPS and time.perf_counter() < deadline:
+        conflicted = [v for v in range(n) if assign[v] != NONE and load[assign[v]] > caps[assign[v]]]
+        if not conflicted:                # a valid plan
+            st["solutions"] += 1
+            c = m.plan_cost(assign)
+            if c < best_cost - 1e-6:
+                best_cost, best_assign = c, list(assign)
+            if st["restarts"] >= MINCONF_MAX_RESTARTS:
+                break
+            st["restarts"] += 1
+            start(False)
+            continue
+        st["steps"] += 1
+        v = rng.choice(conflicted)
+        if rng.random() < MINCONF_WALK_P:
+            s = rng.choice(values[v])
+            st["walkMoves"] += 1
+        else:
+            s = min(values[v], key=lambda x: (conflicts(v, x), m.value_cost(v, x), x))
+        load[assign[v]] -= 1
+        load[s] += 1
+        assign[v] = s
+
+    st["bestCost"] = round(best_cost, 2)
+    st["ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
+    if stats is not None:
+        stats.update(st)
+    return m.to_flow(best_assign)
+
+
+# The CSP solvers that are compared in every plan (they all solve the same problem)
+CSP_SOLVERS = {
+    "csp_plain": assign_csp_plain,
+    "csp": assign_csp,
+    "csp_mac": assign_csp_mac,
+    "min_conflicts": assign_min_conflicts,
+}
+
+
+ASSIGNERS = {"greedy": assign_greedy, "optimal": assign_optimal, **CSP_SOLVERS}
 
 
 def _totals(flows: Dict[str, List[Dict[int, int]]], problems: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
@@ -546,19 +851,20 @@ def _route_of(pr: Dict[str, Any], item: Dict[str, Any], i: int, station: Dict[st
 
 
 def _csp_summary(by_service: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    """The CSP search counters of all services added up (complete = every search proved its plan)."""
-    total: Dict[str, Any] = {k: 0 for k in ("variables", "nodes", "backtracks", "boundPrunes",
-                                             "fcRemovals", "wipeouts", "solutions")}
-    total["ms"] = 0.0
-    total["complete"] = True
+    """One CSP solver's counters of all services added up (complete = every search proved its plan)."""
+    total: Dict[str, Any] = {"ms": 0.0, "complete": True}
     for st in by_service.values():
-        for k in total:
+        for k, val in st.items():
             if k == "complete":
-                total[k] = total[k] and st.get(k, True)
+                total[k] = total[k] and val
             elif k == "ms":
-                total[k] = round(total[k] + st.get(k, 0.0), 1)
+                total[k] = round(total[k] + val, 1)
+            elif isinstance(val, bool):
+                total[k] = total.get(k, False) or val
+            elif isinstance(val, (int, float)):
+                total[k] = total.get(k, 0) + val
             else:
-                total[k] += st.get(k, 0)
+                total[k] = val
     total["byService"] = by_service
     return total
 
@@ -585,7 +891,7 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         incident. `locked` = units already sent to it; they stay with it, and only the needs that
         are still open are planned, with the units that are still free.
     Returns the new assignments (with routes and arrival times), the locked units that were kept,
-    and the totals of BOTH strategies for the new assignments, so they can be compared.
+    and the totals of EVERY strategy for the new assignments, so they can be compared.
     """
     t0 = time.perf_counter()
     strategy = strategy if strategy in ASSIGNERS else "optimal"
@@ -724,14 +1030,15 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         cost_engine.cost_mode, cost_engine.vehicle_type = saved_mode, saved_vehicle
 
     # ---- Step 3: who goes where (every strategy, so they can be compared) ----
-    csp_by_service: Dict[str, Dict[str, Any]] = {}
+    csp_stats: Dict[str, Dict[str, Dict[str, Any]]] = {name: {} for name in CSP_SOLVERS}
     flows: Dict[str, Dict[str, List[Dict[int, int]]]] = {name: {} for name in ASSIGNERS}
     for svc, pr in problems.items():
         args = (pr["caps"], pr["demands"], pr["weights"], pr["cost"])
         flows["greedy"][svc] = assign_greedy(*args)
         flows["optimal"][svc] = assign_optimal(*args)
-        csp_by_service[svc] = {}
-        flows["csp"][svc] = assign_csp(*args, stats=csp_by_service[svc])
+        for name, solver in CSP_SOLVERS.items():
+            csp_stats[name][svc] = {}
+            flows[name][svc] = solver(*args, stats=csp_stats[name][svc])
     totals = {name: _totals(flows[name], problems) for name in ASSIGNERS}
     # The optimal plan minimises priority x minutes for the needs it covers. Greedy can only tie.
     if better_plan(totals["greedy"], totals["optimal"]) < 0:
@@ -788,7 +1095,7 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         "stationUse": station_use,           # units each station sends in this plan
         "searchedFrom": searched_from,       # per service: "incidents", "stations" or "none"
         "nodesExpanded": expanded_total,
-        "csp": _csp_summary(csp_by_service),   # how hard the CSP search worked
+        "csp": {name: _csp_summary(st) for name, st in csp_stats.items()},   # how hard each CSP solver worked
         "computeMs": round((time.perf_counter() - t0) * 1000.0, 1),
     }
     if with_trace and station_traces:

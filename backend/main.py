@@ -139,7 +139,7 @@ class IncidentIn(BaseModel):
 
 class DispatchRequest(BaseModel):
     incidents: List[IncidentIn]
-    strategy: Optional[str] = "optimal"         # optimal / greedy / csp
+    strategy: Optional[str] = "optimal"         # optimal / greedy / csp_plain / csp / csp_mac / min_conflicts
     trace: Optional[bool] = True                # include the search animation data
 
 
