@@ -5,7 +5,7 @@
  *
  * An incident's life:
  *   planned  - just placed. The plan is a preview (dashed routes); all planned incidents are
- *              planned together, so you can compare Greedy and Optimal.
+ *              planned together, so you can compare Greedy, Optimal and CSP.
  *   sent     - "🚨 Send units" was pressed. Its units are LOCKED to it: a later incident never
  *              takes them away. If some units were missing, it waits in the queue and gets the
  *              next free unit automatically (when an incident is resolved, a station gets more
@@ -696,8 +696,22 @@ function totalsLine(t) {
     (t.unitsMissing ? ` · ${t.unitsMissing} missing` : "");
 }
 
+// What the CSP search did: variables, values tried, cuts, and whether it matched min-cost flow
+function cspLine(stats, csp, opt) {
+  if (!stats || !stats.variables) return "";
+  const same = Math.abs(csp.missingPriority - opt.missingPriority) < 1e-9 &&
+    Math.abs(csp.weightedMin - opt.weightedMin) <= 0.05;
+  const result = !stats.complete
+    ? `<span class="dp-worse">stopped at its limit — the search space is exponential, min-cost flow is not</span>`
+    : same ? `<span class="dp-better">proved the same optimum as min-cost flow</span>`
+      : `<span class="dp-worse">differs from min-cost flow</span>`;
+  return `<div class="dp-meta">CSP: ${fmt(stats.variables)} variables · ${fmt(stats.nodes)} values tried · ` +
+    `${fmt(stats.boundPrunes)} bound cuts · ${fmt(stats.fcRemovals)} values removed by forward checking · ` +
+    `${fmt(stats.wipeouts)} dead ends · ${stats.ms} ms — ${result}</div>`;
+}
+
 function compareBox(plan) {
-  const opt = plan.comparison.optimal, gr = plan.comparison.greedy;
+  const opt = plan.comparison.optimal, gr = plan.comparison.greedy, csp = plan.comparison.csp;
   const short = Object.values(plan.searchedFrom || {}).includes("stations");
   const meta = `Searched ${fmt(plan.nodesExpanded)} nodes in ${plan.computeMs} ms` +
     (short ? " · units were short, so the search also started from the free stations" : "");
@@ -722,7 +736,9 @@ function compareBox(plan) {
       <div class="dp-compare-head">Units decided now (sent units stay put) — priority × arrival minutes, lower is better</div>
       <div class="dp-compare-row ${plan.strategy === "optimal" ? "chosen" : ""}"><span>Optimal (min-cost flow)</span><b>${totalsLine(opt)}</b></div>
       <div class="dp-compare-row ${plan.strategy === "greedy" ? "chosen" : ""}"><span>Greedy (nearest first)</span><b>${totalsLine(gr)}</b></div>
+      <div class="dp-compare-row ${plan.strategy === "csp" ? "chosen" : ""}"><span>CSP (backtracking)</span><b>${totalsLine(csp)}</b></div>
       <div class="dp-verdict">${verdict}</div>
+      ${cspLine(plan.csp, csp, opt)}
       <div class="dp-meta">${meta}</div>
     </div>`;
 }
@@ -778,7 +794,7 @@ function renderPanel() {
   if (!d.incidents.length) {
     summary.innerHTML = "";
     list.innerHTML = `<div class="dp-empty">No active incident. Choose what happened above and click the map.<br>` +
-      `Place two or three close together, compare Greedy and Optimal, then press 🚨 Send units.</div>`;
+      `Place two or three close together, compare Greedy, Optimal and CSP, then press 🚨 Send units.</div>`;
     return;
   }
   let out = 0, planned = 0, slowest = 0;

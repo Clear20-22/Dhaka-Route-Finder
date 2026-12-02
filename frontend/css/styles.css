@@ -1837,6 +1837,7 @@ html, body {
 .dp-verdict { margin-top: 5px; font-weight: 700; }
 .dp-better { color: #047857; }
 .dp-same { color: var(--gray-500); font-weight: 600; }
+.dp-worse { color: #b45309; font-weight: 600; }
 .dp-meta { margin-top: 3px; font-size: 10.5px; color: var(--gray-500); }
 .dp-incidents { display: flex; flex-direction: column; gap: 8px; }
 .dp-empty { font-size: 12px; color: var(--gray-500); line-height: 1.5; }

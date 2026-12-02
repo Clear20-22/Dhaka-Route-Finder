@@ -43,11 +43,12 @@ Dhaka-Route-Finder/
 ├── scripts/                          # 🛠️ One-time tools (not used while the app runs)
 │   ├── build_osm_graph.py            # Downloads OSM roads (Overpass API) and builds the graph file
 │   ├── build_facilities.py           # Downloads + cleans fire stations, hospitals, police stations
-│   ├── dispatch_experiment.py        # Greedy vs optimal dispatch on random cases (offline)
+│   ├── dispatch_experiment.py        # Greedy vs optimal vs CSP dispatch on random cases (offline)
 │   ├── lab3_experiments.py           # Lab 3 experiments + CLI (tables, CSV)
 │   ├── lab3_figures.py               # Lab 3 screenshots, GIF, folium map
 │   └── lab3_report.py                # Lab 3 report PDF
 ├── tests/test_adversarial.py         # Lab 3 unit tests (tiny hand-made graph)
+├── tests/test_dispatch_csp.py        # Lab 2 unit tests: CSP = min-cost flow = brute force
 ├── results/                          # Lab 3 output: CSVs, figures, GIF, HTML map, report
 ├── start.sh                          # Lab 3: experiments + figures + report, then the web app
 ├── run.py                            # Single-command launcher (FastAPI + browser)
@@ -197,14 +198,38 @@ incident needs its distance to every free station. Two things keep that cheap:
 - **Optimal:** minimum-cost flow `source → station (units) → incident (priority × minutes) → sink`,
   solved with successive shortest augmenting paths. It minimises the total of priority × arrival
   minutes over all units. If units run out, the lowest-priority needs are the ones left uncovered.
+- **CSP:** the same problem as a constraint satisfaction problem (with an objective, so a
+  constraint *optimisation* problem), solved by backtracking search (`assign_csp`):
 
-The panel shows both totals. With plenty of free units they are usually equal; they differ when
+  | | |
+  |---|---|
+  | Variables | one per needed unit: X(i, k) = unit k of incident i |
+  | Domains | the stations of that service the UCS reached from incident i, plus **NONE** (nobody comes, the incident waits: priority × 10000) |
+  | Capacity constraint | a station is the value of at most as many variables as it has free units |
+  | Symmetry constraint | the units of one incident are interchangeable, so unit k+1 takes a station number ≥ unit k's |
+  | Objective | the smallest Σ priority × arrival minutes (the same as min-cost flow) |
+
+  **MRV** picks the variable with the fewest values left (ties: higher priority first). Values are
+  tried cheapest first, ties broken by **LCV**. **Forward checking** removes the values an
+  assignment rules out (a full station, the symmetry order) from the other variables' domains; an
+  empty domain is a dead end. **Branch & bound** cuts a branch when cost so far + the cheapest value
+  left for every unassigned variable cannot beat the best plan found (the greedy plan is the first
+  one, so the CSP is never worse than greedy). The search space grows exponentially, so it stops
+  after 50,000 values or 0.3 s per service and then keeps its best plan so far.
+
+The panel shows all three totals and what the CSP search did. With plenty of free units they are usually equal; they differ when
 incidents compete for the same stations. `python3 scripts/dispatch_experiment.py` runs 40 random
 cases of 4 fires within about 2 km: the optimal plan was better in 29 and equal in 11; when it was
 better, its total was 2.6% lower on average and at most 14% lower (greedy is never better).
+The CSP proved the same optimum as min-cost flow in all 40 cases (median 55 values tried, at most
+4,415, under 31 ms). On a much bigger case (24 big fires at once: 161 unit variables for one
+service) the CSP hits its limit with a plan between greedy and optimal, while min-cost flow still
+finds the optimum quickly: the CSP shows the method, min-cost flow is what scales.
+`tests/test_dispatch_csp.py` checks that CSP, min-cost flow and brute force agree on 300 small
+random cases.
 
 **Sent units are locked, and short incidents wait in a queue.** A new incident is first only a
-**plan** (dashed routes), and all planned incidents are planned together, so Greedy and Optimal can
+**plan** (dashed routes), and all planned incidents are planned together, so Greedy, Optimal and CSP can
 be compared. **🚨 Send units** sends all of them, and the **🚨 Send** button on a card sends only
 that incident (the others are planned again with the units still free). Sent units drive on solid
 routes at speeds that follow their real arrival times. From then on those units belong to their incident until **✓ Resolve**:
@@ -259,7 +284,7 @@ and writes `results/`: CSVs, `figures/01..04_*.png`, `rerouting_animation.gif`,
 `interactive_map.html` and `Report_<roll>.pdf`; then it opens the web app (skip with `--no-gui`).
 Options: `--mode {demo,full,scalability}`, `--algo`, `--scenario`, `--depth`, `--rollouts`, `--seed`,
 `--disruption {adversarial,random}`. Put your roll number in `CONFIG["roll_number"]`
-(`backend/adversarial.py`). Unit tests: `python3 -m unittest discover -s tests -v`.
+(`backend/adversarial.py`). Unit tests (Lab 2 and Lab 3): `python3 -m unittest discover -s tests -v`.
 
 ---
 
@@ -272,7 +297,7 @@ Options: `--mode {demo,full,scalability}`, `--algo`, `--scenario`, `--depth`, `-
 5. **🕸️ Road Graph** (⋯ menu) shows the graph's nodes and edges in the visible area (zoom 15+).
 6. **🚗 Drive** animates a vehicle along the found route.
 7. **🚨 Emergency Dispatch**: pick what happened, tick the services it needs (**Send to it**),
-   click the map (several times for several incidents), compare Greedy and Optimal, then
+   click the map (several times for several incidents), compare Greedy, Optimal and CSP, then
    **🚨 Send units** (or **🚨 Send** on one card). **✓ Resolve** frees the units.
 8. **♟️ Adversarial (Lab 3)**: click Start and Destination; watch Minimax / Alpha-Beta / MCTS
    play the trip against the Disruption Agent (see the Lab 3 section above).

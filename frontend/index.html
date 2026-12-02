@@ -289,6 +289,7 @@
         <select id="dp-strategy" class="dp-select" title="How the units are shared between the incidents">
           <option value="optimal" selected>Optimal — min-cost flow over all incidents</option>
           <option value="greedy">Greedy — most urgent first, nearest units</option>
+          <option value="csp">CSP — backtracking + MRV + forward checking</option>
         </select>
         <button id="dp-send" class="dp-send" disabled
           title="Send the planned units. Sent units stay with their incident until it is resolved">🚨 Send units</button>

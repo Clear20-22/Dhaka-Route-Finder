@@ -99,7 +99,7 @@ export class BackendApiClient {
     return (await this._request("POST", "/api/dispatch/stations/reset")).stations;
   }
 
-  // incidents: [{ id, lat, lng, type, severity }], strategy: "optimal" | "greedy"
+  // incidents: [{ id, lat, lng, type, severity }], strategy: "optimal" | "greedy" | "csp"
   dispatchPlan(incidents, strategy = "optimal", trace = true) {
     return this._request("POST", "/api/dispatch/plan", { incidents, strategy, trace });
   }

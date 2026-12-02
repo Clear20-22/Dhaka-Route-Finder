@@ -26,6 +26,9 @@ It works in three steps:
      greedy  : incidents in priority order, each one takes its nearest free units.
      optimal : minimum-cost flow - the plan with the smallest total of
                (incident priority x arrival time) over all units. Never worse than greedy.
+     csp     : the same problem as a constraint satisfaction problem, solved by backtracking
+               search with MRV, LCV, forward checking and branch & bound. Finds the same optimum
+               on normal cases; the search is exponential, so it has a node/time limit.
    If there are not enough units, the low-priority incidents are the ones left waiting.
 
 Units that were already SENT are locked: they stay with their incident until it is resolved.
@@ -312,7 +315,190 @@ def assign_optimal(caps: List[int], demands: List[int], weights: List[float],
     return flow
 
 
-ASSIGNERS = {"greedy": assign_greedy, "optimal": assign_optimal}
+# ==========================================
+# STEP 3 (CSP): THE SAME ASSIGNMENT AS A CONSTRAINT SATISFACTION PROBLEM
+# ==========================================
+CSP_NODE_LIMIT = 50000       # values tried (per service) before the search stops proving
+CSP_TIME_LIMIT_S = 0.3       # and the same as a time limit
+
+
+def assign_csp(caps: List[int], demands: List[int], weights: List[float],
+               cost: List[Dict[int, float]], stats: Optional[Dict[str, Any]] = None) -> List[Dict[int, int]]:
+    """
+    The assignment as a CSP - with an objective, so really a Constraint OPTIMISATION Problem.
+
+        Variables   : one per needed unit: X(i, k) = "unit k of incident i"
+        Domains     : the stations of this service that the UCS reached from incident i,
+                      plus NONE = nobody comes, the incident waits (costs priority x UNMET_PENALTY_MIN)
+        Constraints : capacity - a station is the value of at most caps[s] variables
+                      symmetry - the units of one incident are interchangeable, so the station
+                                 number of unit k+1 >= that of unit k (one order per plan, not k!)
+        Objective   : the smallest sum of priority x arrival minutes - the same as min-cost flow
+
+    Solved with backtracking search and:
+        MRV               : next variable = the one with the fewest values left
+                            (ties: higher-priority incident first, the "most constraining" one)
+        value ordering    : cheapest value first, ties broken by LCV (least constraining value:
+                            the one that removes the fewest values from the other variables)
+        forward checking  : after each assignment, remove the values that broke a constraint from
+                            the domains of the unassigned variables; an empty domain = dead end
+        branch & bound    : cost so far + the cheapest value left for every unassigned variable is a
+                            lower bound; a branch that cannot beat the best plan found is cut off.
+                            The greedy plan is the first "best plan", so the CSP is never worse.
+    The search space grows exponentially with the number of units, so it stops after
+    CSP_NODE_LIMIT values or CSP_TIME_LIMIT_S; then complete = False and the best plan found so far
+    is used (min-cost flow solves the same problem in polynomial time).
+    stats (optional) is filled with the search counters.
+    """
+    t0 = time.perf_counter()
+    n_st = len(caps)
+    NONE = n_st                       # the value "nobody comes" (largest station number)
+    var_inc: List[int] = []           # variable -> its incident
+    var_slot: List[int] = []          # variable -> its unit number k inside the incident
+    inc_vars: List[List[int]] = [[] for _ in demands]
+    for i, d in enumerate(demands):
+        for k in range(max(0, d)):
+            inc_vars[i].append(len(var_inc))
+            var_inc.append(i)
+            var_slot.append(k)
+    n = len(var_inc)
+
+    def value_cost(i: int, s: int) -> float:
+        return weights[i] * (UNMET_PENALTY_MIN if s == NONE else cost[i][s])
+
+    # Every incident's values, cheapest first (NONE last: no real trip takes 10000 minutes)
+    order: List[List[int]] = []
+    for i in range(len(demands)):
+        vals = sorted((s for s in cost[i] if caps[s] > 0), key=lambda s: (cost[i][s], s))
+        order.append(vals + [NONE])
+    domains = [set(order[var_inc[v]]) for v in range(n)]
+    station_vars: List[List[int]] = [[] for _ in range(n_st)]   # station -> variables that may take it
+    for v in range(n):
+        for s in order[var_inc[v]][:-1]:
+            station_vars[s].append(v)
+
+    def cheapest(v: int) -> float:
+        for s in order[var_inc[v]]:
+            if s in domains[v]:
+                return value_cost(var_inc[v], s)
+        return INF                    # empty domain
+
+    st: Dict[str, Any] = {"variables": n, "nodes": 0, "backtracks": 0, "boundPrunes": 0,
+                          "fcRemovals": 0, "wipeouts": 0, "solutions": 0, "complete": True}
+    rem = list(caps)                  # units still free at each station
+    assigned = [-1] * n
+    minc = [cheapest(v) for v in range(n)]
+    lb_rest = sum(minc)               # lower bound for the unassigned variables
+    # Branch & bound starts with the greedy plan as the plan to beat
+    greedy_flow = assign_greedy(caps, demands, weights, cost)
+    best_cost = sum(value_cost(i, s) * u for i, row in enumerate(greedy_flow) for s, u in row.items()) + \
+        sum(value_cost(i, NONE) * (demands[i] - sum(row.values())) for i, row in enumerate(greedy_flow))
+    best_assign: Optional[List[int]] = None   # stays None if nothing beats the greedy plan
+    deadline = t0 + CSP_TIME_LIMIT_S
+
+    def forward_check(v: int, s: int, trail: List[Tuple[int, int]]) -> set:
+        """Removes the values that X(v) = s rules out; returns the variables whose domain shrank."""
+        changed = set()
+        # capacity: the station is now full -> no other variable can take it
+        if s != NONE and rem[s] == 0:
+            for u in station_vars[s]:
+                if assigned[u] < 0 and s in domains[u]:
+                    domains[u].discard(s)
+                    trail.append((u, s))
+                    changed.add(u)
+        # symmetry: later units of this incident take a station number >= s, earlier ones <= s
+        k = var_slot[v]
+        for u in inc_vars[var_inc[v]]:
+            if assigned[u] >= 0 or u == v:
+                continue
+            bad = [x for x in domains[u] if (x < s if var_slot[u] > k else x > s)]
+            for x in bad:
+                domains[u].discard(x)
+                trail.append((u, x))
+            if bad:
+                changed.add(u)
+        st["fcRemovals"] += len(trail)
+        return changed
+
+    def lcv_ruled_out(v: int, s: int) -> int:
+        """How many values of the other unassigned variables X(v) = s would remove (capacity only)."""
+        if s == NONE or rem[s] > 1:
+            return 0
+        return sum(1 for u in station_vars[s] if u != v and assigned[u] < 0 and s in domains[u])
+
+    def search(depth: int, g: float):
+        nonlocal best_cost, best_assign, lb_rest
+        if depth == n:                                    # every variable has a value
+            st["solutions"] += 1
+            if g < best_cost - 1e-6:
+                best_cost, best_assign = g, list(assigned)
+            return
+        if st["nodes"] >= CSP_NODE_LIMIT or time.perf_counter() > deadline:
+            st["complete"] = False
+            return
+        # MRV (ties: the higher-priority incident first)
+        v = min((u for u in range(n) if assigned[u] < 0),
+                key=lambda u: (len(domains[u]), -weights[var_inc[u]], u))
+        i = var_inc[v]
+        rest_without_v = lb_rest - minc[v]
+        values = sorted(domains[v], key=lambda s: (value_cost(i, s), lcv_ruled_out(v, s), s))
+        for s in values:
+            c = value_cost(i, s)
+            if g + c + rest_without_v >= best_cost - 1e-6:
+                st["boundPrunes"] += 1
+                break                 # values are sorted by cost: every later one is worse too
+            st["nodes"] += 1
+            assigned[v] = s
+            if s != NONE:
+                rem[s] -= 1
+            saved_lb = lb_rest
+            lb_rest = rest_without_v
+            trail: List[Tuple[int, int]] = []
+            changed = forward_check(v, s, trail)
+            old_min = [(u, minc[u]) for u in changed]
+            wipeout = False
+            for u in changed:
+                new = cheapest(u)
+                wipeout = wipeout or new == INF
+                if not wipeout:
+                    lb_rest += new - minc[u]
+                minc[u] = new
+            if wipeout:
+                st["wipeouts"] += 1   # forward checking found a dead end before going deeper
+            elif g + c + lb_rest >= best_cost - 1e-6:
+                st["boundPrunes"] += 1
+            else:
+                search(depth + 1, g + c)
+            # undo this assignment
+            for u, x in trail:
+                domains[u].add(x)
+            for u, m in old_min:
+                minc[u] = m
+            lb_rest = saved_lb
+            if s != NONE:
+                rem[s] += 1
+            assigned[v] = -1
+            if not st["complete"]:
+                return
+        st["backtracks"] += 1
+
+    search(0, 0.0)                    # with no variables this returns the empty plan at once
+
+    st["improvedOnGreedy"] = best_assign is not None
+    if best_assign is None:           # complete: the search proved the greedy plan is already the best
+        flow = greedy_flow
+    else:
+        flow = [{} for _ in demands]
+        for v, s in enumerate(best_assign):
+            if s != NONE:
+                flow[var_inc[v]][s] = flow[var_inc[v]].get(s, 0) + 1
+    st["ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
+    if stats is not None:
+        stats.update(st)
+    return flow
+
+
+ASSIGNERS = {"greedy": assign_greedy, "optimal": assign_optimal, "csp": assign_csp}
 
 
 def _totals(flows: Dict[str, List[Dict[int, int]]], problems: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
@@ -357,6 +543,24 @@ def _route_of(pr: Dict[str, Any], item: Dict[str, Any], i: int, station: Dict[st
         nodes.reverse()
         edges.reverse()
     return g, nodes, edges
+
+
+def _csp_summary(by_service: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """The CSP search counters of all services added up (complete = every search proved its plan)."""
+    total: Dict[str, Any] = {k: 0 for k in ("variables", "nodes", "backtracks", "boundPrunes",
+                                             "fcRemovals", "wipeouts", "solutions")}
+    total["ms"] = 0.0
+    total["complete"] = True
+    for st in by_service.values():
+        for k in total:
+            if k == "complete":
+                total[k] = total[k] and st.get(k, True)
+            elif k == "ms":
+                total[k] = round(total[k] + st.get(k, 0.0), 1)
+            else:
+                total[k] += st.get(k, 0)
+    total["byService"] = by_service
+    return total
 
 
 def better_plan(a: Dict[str, Any], b: Dict[str, Any]) -> int:
@@ -519,10 +723,15 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
     finally:
         cost_engine.cost_mode, cost_engine.vehicle_type = saved_mode, saved_vehicle
 
-    # ---- Step 3: who goes where (both strategies, so they can be compared) ----
-    flows = {name: {svc: fn(pr["caps"], pr["demands"], pr["weights"], pr["cost"])
-                    for svc, pr in problems.items()}
-             for name, fn in ASSIGNERS.items()}
+    # ---- Step 3: who goes where (every strategy, so they can be compared) ----
+    csp_by_service: Dict[str, Dict[str, Any]] = {}
+    flows: Dict[str, Dict[str, List[Dict[int, int]]]] = {name: {} for name in ASSIGNERS}
+    for svc, pr in problems.items():
+        args = (pr["caps"], pr["demands"], pr["weights"], pr["cost"])
+        flows["greedy"][svc] = assign_greedy(*args)
+        flows["optimal"][svc] = assign_optimal(*args)
+        csp_by_service[svc] = {}
+        flows["csp"][svc] = assign_csp(*args, stats=csp_by_service[svc])
     totals = {name: _totals(flows[name], problems) for name in ASSIGNERS}
     # The optimal plan minimises priority x minutes for the needs it covers. Greedy can only tie.
     if better_plan(totals["greedy"], totals["optimal"]) < 0:
@@ -579,6 +788,7 @@ def plan_dispatch(graph: RoadGraph, cost_engine, registry: StationRegistry,
         "stationUse": station_use,           # units each station sends in this plan
         "searchedFrom": searched_from,       # per service: "incidents", "stations" or "none"
         "nodesExpanded": expanded_total,
+        "csp": _csp_summary(csp_by_service),   # how hard the CSP search worked
         "computeMs": round((time.perf_counter() - t0) * 1000.0, 1),
     }
     if with_trace and station_traces:
